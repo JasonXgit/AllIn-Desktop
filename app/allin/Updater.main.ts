@@ -95,7 +95,12 @@ async function check(getMainWindow: () => BrowserWindow | undefined) {
       defaultId: 0,
       cancelId: 1,
     };
-    const { response: choice } = window
+    // A dialog attached to a hidden window (AllIn closed to the tray, or started minimized at login) is hidden too,
+    // and would wait forever; show it on its own unless the window is on screen.
+    const onScreen =
+      window != null && window.isVisible() && !window.isMinimized();
+    log.info(`Asking to install build ${latest} (window on screen: ${onScreen})`);
+    const { response: choice } = onScreen
       ? await dialog.showMessageBox(window, options)
       : await dialog.showMessageBox(options);
     if (choice !== 0) {
