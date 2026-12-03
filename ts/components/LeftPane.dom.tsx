@@ -36,7 +36,6 @@ import { LeftPaneSetGroupMetadataHelper } from './leftPane/LeftPaneSetGroupMetad
 
 import { LeftPaneMode } from '../types/leftPane.std.ts';
 import type { LocalizerType, ThemeType } from '../types/Util.std.ts';
-import { ScrollBehavior } from '../types/Util.std.ts';
 import type { PreferredBadgeSelectorType } from '../state/selectors/badges.preload.ts';
 import { usePreviousDeprecated } from '../hooks/usePrevious.std.ts';
 import { missingCaseError } from '../util/missingCaseError.std.ts';
@@ -59,11 +58,7 @@ import type {
   SaveAvatarToDiskActionType,
 } from '../types/Avatar.std.ts';
 import { useSizeObserver } from '../hooks/useSizeObserver.dom.tsx';
-import {
-  NavSidebar,
-  NavSidebarActionButton,
-  NavSidebarSearchHeader,
-} from './NavSidebar.dom.tsx';
+import { NavSidebar, NavSidebarSearchHeader } from './NavSidebar.dom.tsx';
 import { BackupMediaDownloadProgress } from './BackupMediaDownloadProgress.dom.tsx';
 import type {
   ServerAlertsType,
@@ -73,7 +68,8 @@ import { getServerAlertDialog } from './ServerAlerts.dom.tsx';
 import { NavTab, SettingsPage, ProfileEditorPage } from '../types/Nav.std.ts';
 import type { Location } from '../types/Nav.std.ts';
 import type { RenderConversationListItemContextMenuProps } from './conversationList/BaseConversationListItem.dom.tsx';
-import { AxoDropdownMenu } from '../axo/AxoDropdownMenu.dom.tsx';
+import { AxoDropdownMenu } from '../axo/menus/AxoDropdownMenu.dom.tsx';
+import { AxoIconButton } from '../axo/AxoIconButton.dom.tsx';
 import type { ChatFolder } from '../types/ChatFolder.std.ts';
 import { ProfileAvatar } from './PreferencesNotificationProfiles.dom.tsx';
 import { tw } from '../axo/tw.dom.tsx';
@@ -736,7 +732,6 @@ export function LeftPane({
   const isScrollable = helper.isScrollable();
 
   let rowIndexToScrollTo: undefined | number;
-  let scrollBehavior: ScrollBehavior;
 
   const hasChangedModes =
     previousModeSpecificProps?.mode !== modeSpecificProps.mode;
@@ -762,10 +757,8 @@ export function LeftPane({
     } else if (hasChangedModes) {
       rowIndexToScrollTo = 0;
     }
-    scrollBehavior = ScrollBehavior.Default;
   } else {
     rowIndexToScrollTo = 0;
-    scrollBehavior = ScrollBehavior.Hard;
   }
 
   const maybeServerAlert = getServerAlertDialog(
@@ -918,16 +911,20 @@ export function LeftPane({
               </AxoDropdownMenu.Content>
             </AxoDropdownMenu.Root>
           )}
-          <NavSidebarActionButton
+          <AxoIconButton.Root
+            variant="implied-secondary"
+            size="sm"
+            symbol="compose"
             label={i18n('icu:newConversation')}
-            icon={<span className="module-left-pane__startComposingIcon" />}
             onClick={startComposing}
           />
           <AxoDropdownMenu.Root>
             <AxoDropdownMenu.Trigger>
-              <NavSidebarActionButton
-                icon={<span className="module-left-pane__moreActionsIcon" />}
-                label="More Actions"
+              <AxoIconButton.Root
+                variant="implied-secondary"
+                size="sm"
+                symbol="more"
+                label={i18n('icu:LeftPane__MoreActionsLabel')}
               />
             </AxoDropdownMenu.Trigger>
             <AxoDropdownMenu.Content>
@@ -1098,7 +1095,6 @@ export function LeftPane({
                     renderConversationListItemContextMenu
                   }
                   rowCount={helper.getRowCount()}
-                  scrollBehavior={scrollBehavior}
                   scrollToRowIndex={rowIndexToScrollTo}
                   scrollable={isScrollable}
                   shouldRecomputeRowHeights={shouldRecomputeRowHeights}

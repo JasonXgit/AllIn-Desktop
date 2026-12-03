@@ -20,7 +20,7 @@ import { Button, ButtonVariant } from './Button.dom.tsx';
 import type { ServiceIdString } from '../types/ServiceId.std.ts';
 import { handleOutsideClick } from '../util/handleOutsideClick.dom.ts';
 import { useReducedMotion } from '../hooks/useReducedMotion.dom.ts';
-import { AxoConfirmDialog } from '../axo/AxoConfirmDialog.dom.tsx';
+import { AxoConfirmDialog } from '../axo/dialogs/AxoConfirmDialog.dom.tsx';
 
 const { noop } = lodash;
 
@@ -274,7 +274,7 @@ export function CallingPendingParticipants({
                   size={AvatarSize.THIRTY_SIX}
                 />
                 <ContactName
-                  module="module-calling-participants-list__name"
+                  className="module-calling-participants-list__name"
                   title={participant.title}
                 />
                 {isInSystemContacts(participant) ? (
@@ -293,7 +293,7 @@ export function CallingPendingParticipants({
         </ul>
         <div className="CallingPendingParticipants__ActionPanel">
           <Button
-            className="CallingPendingParticipants__ActionPanelButton CallingPendingParticipants__ActionPanelButton--DenyAll"
+            className="CallingPendingParticipants__ActionPanelButton"
             variant={ButtonVariant.Destructive}
             onClick={() => {
               stageServiceIdsForAction();
@@ -303,7 +303,7 @@ export function CallingPendingParticipants({
             {i18n('icu:CallingPendingParticipants__DenyAll')}
           </Button>
           <Button
-            className="CallingPendingParticipants__ActionPanelButton CallingPendingParticipants__ActionPanelButton--ApproveAll"
+            className="CallingPendingParticipants__ActionPanelButton"
             variant={ButtonVariant.Calling}
             onClick={() => {
               stageServiceIdsForAction();

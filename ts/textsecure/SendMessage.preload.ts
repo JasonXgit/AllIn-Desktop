@@ -1730,6 +1730,42 @@ export class MessageSender {
     };
   }
 
+  static getConfigurationSyncMessage(): SingleProtoJobData {
+    const myAci = itemStorage.user.getCheckedAci();
+
+    const configuration: Proto.SyncMessage.Configuration = {
+      readReceipts: itemStorage.get('read-receipt-setting') ?? null,
+      unidentifiedDeliveryIndicators:
+        itemStorage.get('unidentifiedDeliveryIndicators') ?? null,
+      typingIndicators: itemStorage.get('typingIndicators') ?? null,
+      linkPreviews: itemStorage.get('linkPreviews') ?? null,
+      $unknown: [],
+    };
+
+    const syncMessage = this.padSyncMessage({
+      content: {
+        configuration,
+      },
+    });
+
+    return {
+      contentHint: ContentHint.Resendable,
+      serviceId: myAci,
+      isSyncMessage: true,
+      protoBase64: Bytes.toBase64(
+        Proto.Content.encode({
+          content: {
+            syncMessage,
+          },
+          pniSignatureMessage: null,
+          senderKeyDistributionMessage: null,
+        })
+      ),
+      type: 'configurationSync',
+      urgent: false,
+    };
+  }
+
   static getRequestContactSyncMessage(): SingleProtoJobData {
     const myAci = itemStorage.user.getCheckedAci();
 
@@ -1757,6 +1793,42 @@ export class MessageSender {
         })
       ),
       type: 'contactSyncRequest',
+      urgent: true,
+    };
+  }
+
+  static getContactSyncMessage(
+    pointer: Proto.AttachmentPointer,
+    complete: boolean
+  ): SingleProtoJobData {
+    const myAci = itemStorage.user.getCheckedAci();
+
+    const contacts: Proto.SyncMessage.Contacts = {
+      blob: pointer,
+      complete,
+      $unknown: [],
+    };
+
+    const syncMessage = this.padSyncMessage({
+      content: {
+        contacts,
+      },
+    });
+
+    return {
+      contentHint: ContentHint.Resendable,
+      serviceId: myAci,
+      isSyncMessage: true,
+      protoBase64: Bytes.toBase64(
+        Proto.Content.encode({
+          content: {
+            syncMessage,
+          },
+          pniSignatureMessage: null,
+          senderKeyDistributionMessage: null,
+        })
+      ),
+      type: 'contactSync',
       urgent: true,
     };
   }
@@ -1850,6 +1922,42 @@ export class MessageSender {
         })
       ),
       type: 'keySyncRequest',
+      urgent: true,
+    };
+  }
+
+  static getKeysSyncMessage(): SingleProtoJobData {
+    const myAci = itemStorage.user.getCheckedAci();
+
+    const masterKeyBase64 = itemStorage.get('masterKey');
+
+    const keys: Proto.SyncMessage.Keys = {
+      master: masterKeyBase64 ? Bytes.fromBase64(masterKeyBase64) : null,
+      accountEntropyPool: itemStorage.get('accountEntropyPool') ?? null,
+      mediaRootBackupKey: itemStorage.get('backupMediaRootKey') ?? null,
+      $unknown: [],
+    };
+
+    const syncMessage = this.padSyncMessage({
+      content: {
+        keys,
+      },
+    });
+
+    return {
+      contentHint: ContentHint.Resendable,
+      serviceId: myAci,
+      isSyncMessage: true,
+      protoBase64: Bytes.toBase64(
+        Proto.Content.encode({
+          content: {
+            syncMessage,
+          },
+          pniSignatureMessage: null,
+          senderKeyDistributionMessage: null,
+        })
+      ),
+      type: 'keySync',
       urgent: true,
     };
   }
@@ -2001,6 +2109,35 @@ export class MessageSender {
     };
   }
 
+  static getDeviceNameChangeSyncMessage(deviceId: number): SingleProtoJobData {
+    const myAci = itemStorage.user.getCheckedAci();
+
+    const syncMessage = this.padSyncMessage({
+      content: {
+        deviceNameChange: {
+          deviceId,
+        },
+      },
+    });
+
+    return {
+      contentHint: ContentHint.Resendable,
+      serviceId: myAci,
+      isSyncMessage: true,
+      protoBase64: Bytes.toBase64(
+        Proto.Content.encode({
+          content: {
+            syncMessage,
+          },
+          pniSignatureMessage: null,
+          senderKeyDistributionMessage: null,
+        })
+      ),
+      type: 'deviceNameChangeSync',
+      urgent: false,
+    };
+  }
+
   static getAttachmentBackfillSyncMessage(
     targetConversation: ConversationIdentifier,
     targetMessage: AddressableMessage
@@ -2030,7 +2167,44 @@ export class MessageSender {
         })
       ),
       type: 'attachmentBackfillRequestSync',
-      urgent: false,
+      urgent: true,
+    };
+  }
+
+  static getAttachmentBackfillResponseSyncMessage(
+    targetConversation: ConversationIdentifier,
+    targetMessage: AddressableMessage,
+    data: NonNullable<
+      Proto.SyncMessage.AttachmentBackfillResponse.Params['data']
+    >
+  ): SingleProtoJobData {
+    const myAci = itemStorage.user.getCheckedAci();
+
+    const syncMessage = this.padSyncMessage({
+      content: {
+        attachmentBackfillResponse: {
+          targetMessage: toAddressableMessage(targetMessage),
+          targetConversation: toConversationIdentifier(targetConversation),
+          data,
+        },
+      },
+    });
+
+    return {
+      contentHint: ContentHint.Resendable,
+      serviceId: myAci,
+      isSyncMessage: true,
+      protoBase64: Bytes.toBase64(
+        Proto.Content.encode({
+          content: {
+            syncMessage,
+          },
+          pniSignatureMessage: null,
+          senderKeyDistributionMessage: null,
+        })
+      ),
+      type: 'attachmentBackfillResponseSync',
+      urgent: true,
     };
   }
 

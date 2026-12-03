@@ -15,7 +15,7 @@ import { missingEmojiPlaceholder } from '../../types/GroupMemberLabels.std.ts';
 import type { ConversationType } from '../../state/ducks/conversations.preload.ts';
 import type { LocalizerType } from '../../types/Util.std.ts';
 import { Emoji } from '../../axo/emoji.std.ts';
-import { AxoDialog } from '../../axo/AxoDialog.dom.tsx';
+import { AxoDialog } from '../../axo/dialogs/AxoDialog.dom.tsx';
 import { tw } from '../../axo/tw.dom.tsx';
 import { AxoList } from '../../axo/items/AxoList.dom.tsx';
 import { AxoItem } from '../../axo/items/AxoItem.dom.tsx';
@@ -23,9 +23,7 @@ import { AxoTextItem } from '../../axo/items/AxoTextItem.dom.tsx';
 import { AxoClickableItem } from '../../axo/items/AxoClickableItem.dom.tsx';
 
 function muted(parts: Array<string | JSX.Element>) {
-  return (
-    <span className="AboutContactModal__TitleWithoutNickname">{parts}</span>
-  );
+  return <span>{parts}</span>;
 }
 
 export type PropsType = Readonly<{
@@ -153,7 +151,6 @@ export function AboutContactModal({
             nickname: <UserText text={contact.title} />,
             titleNoNickname: (
               <Tooltip
-                className="AboutContactModal__TitleWithoutNickname__Tooltip"
                 direction={TooltipPlacement.Top}
                 content={
                   <I18n
@@ -179,7 +176,11 @@ export function AboutContactModal({
 
   return (
     <AxoDialog.Root open onOpenChange={onClose}>
-      <AxoDialog.Content size="sm" escape="cancel-is-noop">
+      <AxoDialog.Content
+        size="sm"
+        escape="cancel-is-noop"
+        disableMissingAriaDescriptionWarning
+      >
         <AxoDialog.Header floating>
           <AxoDialog.Title>
             {isMe
@@ -224,12 +225,7 @@ export function AboutContactModal({
                   {!isMe && contact.about && (
                     <AxoTextItem.Root
                       symbol="pencil"
-                      label={
-                        <About
-                          className="AboutContactModal__about"
-                          text={contact.about}
-                        />
-                      }
+                      label={<About text={contact.about} />}
                     />
                   )}
                   {!isMe && contact.isVerified && (
