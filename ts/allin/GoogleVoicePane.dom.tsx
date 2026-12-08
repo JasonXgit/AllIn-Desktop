@@ -87,6 +87,22 @@ export function Composer({
   const [photo, setPhoto] = useState<Photo | undefined>();
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // Shared by the photo button, pasting (Ctrl+V of a copied screenshot or image) and drag-and-drop.
+  const addPhotoFile = async (file: File) => {
+    try {
+      const jpeg = await prepareJpeg(file);
+      const url = URL.createObjectURL(
+        new Blob([jpeg], { type: 'image/jpeg' })
+      );
+      setPhoto({ jpeg, url });
+    } catch {
+      onError('Could not use that photo.');
+    }
+  };
+
+  const imageFrom = (data: DataTransfer | null): File | undefined =>
+    Array.from(data?.files ?? []).find(f => f.type.startsWith('image/'));
+
   const send = () => {
     const text = draft.trim();
     if (!text && !photo) {
@@ -98,7 +114,21 @@ export function Composer({
   };
 
   return (
-    <div className="AllInComposer">
+    <div
+      className="AllInComposer"
+      onDragOver={e => {
+        if (Array.from(e.dataTransfer.items).some(i => i.kind === 'file')) {
+          e.preventDefault();
+        }
+      }}
+      onDrop={e => {
+        const file = imageFrom(e.dataTransfer);
+        if (file) {
+          e.preventDefault();
+          void addPhotoFile(file);
+        }
+      }}
+    >
       {photo && (
         <div className="AllInComposer__preview">
           <img src={photo.url} alt="Photo to send" />
@@ -130,15 +160,7 @@ export function Composer({
             if (!file) {
               return;
             }
-            try {
-              const jpeg = await prepareJpeg(file);
-              const url = URL.createObjectURL(
-                new Blob([jpeg], { type: 'image/jpeg' })
-              );
-              setPhoto({ jpeg, url });
-            } catch {
-              onError('Could not use that photo.');
-            }
+            await addPhotoFile(file);
           }}
         />
         <textarea
@@ -147,6 +169,13 @@ export function Composer({
           value={draft}
           rows={1}
           onChange={e => setDraft(e.target.value)}
+          onPaste={e => {
+            const file = imageFrom(e.clipboardData);
+            if (file) {
+              e.preventDefault();
+              void addPhotoFile(file);
+            }
+          }}
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
