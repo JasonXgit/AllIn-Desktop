@@ -145,8 +145,11 @@ export function threadName(
 export async function refreshGoogleVoice(): Promise<void> {
   try {
     const status = await window.AllIn.api.gvStatus();
-    if (!status.signedIn) {
+    if (!status.signedIn || !status.enabled) {
       setState({ gvSignedIn: false, gvThreads: [] });
+      if (state.openPane?.kind === 'googleVoice') {
+        openAllInPane(undefined);
+      }
       return;
     }
     const threads = await window.AllIn.api.gvListThreads();
@@ -161,8 +164,11 @@ export async function refreshGoogleVoice(): Promise<void> {
 export async function refreshFantasy(): Promise<void> {
   try {
     const status = await window.AllIn.api.fantasyStatus();
-    if (!status.signedIn) {
+    if (!status.signedIn || !status.enabled) {
       setState({ fantasySignedIn: false, fantasyLeague: undefined });
+      if (state.openPane?.kind === 'fantasy') {
+        openAllInPane(undefined);
+      }
       return;
     }
     const leagues = await window.AllIn.api.fantasyLeagues();

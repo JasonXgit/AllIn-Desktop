@@ -11,12 +11,18 @@ import { createLogger } from '../../ts/logging/log.std.ts';
 const log = createLogger('AllIn/settings');
 
 export type AllInSettings = {
+  /** Off = keep the Google Voice sign-in but hide its texts and stop checking for new ones. */
+  gvEnabled: boolean;
+  /** Off = keep the ESPN sign-in but hide the Fantasy Football row. */
+  fantasyEnabled: boolean;
   gvNotifications: boolean;
   /** Timestamp of the newest incoming text already notified (or skipped); 0 until the first check. */
   gvNotifiedUpTo: number;
 };
 
 const DEFAULTS: AllInSettings = {
+  gvEnabled: true,
+  fantasyEnabled: true,
   gvNotifications: true,
   gvNotifiedUpTo: 0,
 };

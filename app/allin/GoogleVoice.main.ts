@@ -79,7 +79,8 @@ export async function updateMonitor(cb?: Callbacks): Promise<void> {
   if (cb) {
     callbacks = cb;
   }
-  const signedIn = await hasGoogleVoiceSession();
+  const signedIn =
+    getSettings().gvEnabled && (await hasGoogleVoiceSession());
   if (signedIn && !running) {
     log.info('Starting');
     running = true;

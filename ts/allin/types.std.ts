@@ -5,6 +5,8 @@
 
 export type GoogleVoiceStatus = Readonly<{
   signedIn: boolean;
+  /** Switched on in settings (the sign-in is kept while off). */
+  enabled: boolean;
   notifications: boolean;
   /** Short description of the live connection, e.g. "Live: new texts arrive right away". */
   live: string;
@@ -82,6 +84,8 @@ export type EspnLeague = Readonly<{
 
 export type FantasyStatus = Readonly<{
   signedIn: boolean;
+  /** Switched on in settings (the sign-in is kept while off). */
+  enabled: boolean;
 }>;
 
 /** Every call the window can make to the main process; each is an ipcMain.handle channel named `allin:<name>`. */
@@ -89,6 +93,7 @@ export type AllInApi = {
   gvStatus(): Promise<GoogleVoiceStatus>;
   gvSignIn(): Promise<boolean>;
   gvSignOut(): Promise<void>;
+  gvSetEnabled(enabled: boolean): Promise<void>;
   gvSetNotifications(enabled: boolean): Promise<void>;
   gvListThreads(): Promise<Array<GoogleVoiceThreadSummary>>;
   gvGetThread(threadId: string): Promise<GoogleVoiceThread | undefined>;
@@ -111,6 +116,7 @@ export type AllInApi = {
   fantasyStatus(): Promise<FantasyStatus>;
   fantasySignIn(): Promise<boolean>;
   fantasySignOut(): Promise<void>;
+  fantasySetEnabled(enabled: boolean): Promise<void>;
   fantasyLeagues(): Promise<Array<EspnLeagueEntry>>;
   fantasyLeague(entry: EspnLeagueEntry): Promise<EspnLeague>;
 };

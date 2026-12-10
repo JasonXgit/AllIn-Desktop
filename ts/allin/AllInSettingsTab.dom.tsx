@@ -49,19 +49,43 @@ export function AllInSettingsTab(): JSX.Element {
         </p>
 
         <h3>Google Voice</h3>
+        {gv && (
+          <label className="AllInTab__toggle">
+            <input
+              type="checkbox"
+              checked={gv.enabled}
+              disabled={busy}
+              onChange={e =>
+                run(() => window.AllIn.api.gvSetEnabled(e.target.checked))
+              }
+            />
+            Show Google Voice texts in Chats
+          </label>
+        )}
         {gv?.signedIn ? (
           <>
-            <label className="AllInTab__toggle">
-              <input
-                type="checkbox"
-                checked={gv.notifications}
-                onChange={e =>
-                  run(() => window.AllIn.api.gvSetNotifications(e.target.checked))
-                }
-              />
-              Notifications for new texts
-            </label>
-            <div className="AllInTab__status">{gv.live}</div>
+            {gv.enabled ? (
+              <>
+                <label className="AllInTab__toggle">
+                  <input
+                    type="checkbox"
+                    checked={gv.notifications}
+                    onChange={e =>
+                      run(() =>
+                        window.AllIn.api.gvSetNotifications(e.target.checked)
+                      )
+                    }
+                  />
+                  Notifications for new texts
+                </label>
+                <div className="AllInTab__status">{gv.live}</div>
+              </>
+            ) : (
+              <div className="AllInTab__status">
+                Turned off. You&apos;re still signed in, so turning it back on
+                needs no sign-in.
+              </div>
+            )}
             <button
               type="button"
               className="AllInSettings__link"
@@ -83,6 +107,19 @@ export function AllInSettingsTab(): JSX.Element {
         )}
 
         <h3>Fantasy Football (ESPN)</h3>
+        {espn && (
+          <label className="AllInTab__toggle">
+            <input
+              type="checkbox"
+              checked={espn.enabled}
+              disabled={busy}
+              onChange={e =>
+                run(() => window.AllIn.api.fantasySetEnabled(e.target.checked))
+              }
+            />
+            Show Fantasy Football in Chats
+          </label>
+        )}
         {espn?.signedIn ? (
           <button
             type="button"

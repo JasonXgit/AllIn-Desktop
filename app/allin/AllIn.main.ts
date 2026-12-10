@@ -77,6 +77,7 @@ export function initAllIn({
     async gvStatus() {
       return {
         signedIn: await hasGoogleVoiceSession(),
+        enabled: getSettings().gvEnabled,
         notifications: getSettings().gvNotifications,
         live: getLiveStatus(),
       };
@@ -96,6 +97,10 @@ export function initAllIn({
     },
     async gvSignOut() {
       await clearSession(GV_PARTITION);
+      await updateMonitor(monitorCallbacks);
+    },
+    async gvSetEnabled(enabled) {
+      updateSettings({ gvEnabled: enabled });
       await updateMonitor(monitorCallbacks);
     },
     async gvSetNotifications(enabled) {
@@ -162,7 +167,13 @@ export function initAllIn({
       setKnownNames(names);
     },
     async fantasyStatus() {
-      return { signedIn: await hasEspnSession() };
+      return {
+        signedIn: await hasEspnSession(),
+        enabled: getSettings().fantasyEnabled,
+      };
+    },
+    async fantasySetEnabled(enabled) {
+      updateSettings({ fantasyEnabled: enabled });
     },
     async fantasySignIn() {
       return signIn({
