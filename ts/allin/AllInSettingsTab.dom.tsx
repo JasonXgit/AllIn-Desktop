@@ -41,7 +41,7 @@ export function AllInSettingsTab(): JSX.Element {
   return (
     <div className="AllInTab AllInTab--scroll">
       <div className="AllInSettings">
-        <h2>AllIn</h2>
+        <h2>Ohana Messenger</h2>
         <p className="AllInSettings__intro">
           Google Voice texts and your Fantasy Football score show in Chats.
           These work through the Google Voice and ESPN websites, so they may

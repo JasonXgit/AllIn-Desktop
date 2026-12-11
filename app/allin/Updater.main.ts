@@ -88,9 +88,9 @@ async function check(getMainWindow: () => BrowserWindow | undefined) {
     const window = getMainWindow();
     const options = {
       type: 'info' as const,
-      title: 'AllIn update',
-      message: 'A new version of AllIn is ready.',
-      detail: `Build ${latest} is downloaded. AllIn will close, update and open again.`,
+      title: 'Ohana Messenger update',
+      message: 'A new version of Ohana Messenger is ready.',
+      detail: `Build ${latest} is downloaded. Ohana Messenger will close, update and open again.`,
       buttons: ['Install and restart', 'Later'],
       defaultId: 0,
       cancelId: 1,

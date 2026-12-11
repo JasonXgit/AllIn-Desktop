@@ -2,7 +2,7 @@
   "$schema": "./package.schema.json",
   "private": true,
   "name": "allin-desktop",
-  "productName": "AllIn",
+  "productName": "Ohana Messenger",
   "description": "Private messaging from your desktop",
   "desktopName": "allin.desktop",
   "repository": "https://github.com/signalapp/Signal-Desktop.git",
@@ -383,6 +383,7 @@
   },
   "build": {
     "appId": "ky.jason.allin.desktop",
+    "executableName": "AllIn",
     "mac": {
       "artifactName": "${name}-mac-${arch}-${version}.${ext}",
       "category": "public.app-category.social-networking",

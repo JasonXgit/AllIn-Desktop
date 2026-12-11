@@ -204,7 +204,7 @@ export function NewPhoneTextPane(): JSX.Element {
     <div className="AllInConversation">
       <PaneHeader
         title="New text message"
-        subtitle="Sent from your phone's number through AllIn on your phone"
+        subtitle="Sent from your phone's number through Ohana Messenger on your phone"
       />
       <div className="AllInNewText__to">
         <span>To:</span>
@@ -231,7 +231,7 @@ export function NewPhoneTextPane(): JSX.Element {
         )}
         {item?.status === 'failed' && (
           <div className="AllInTab__error">
-            Not sent. Is AllIn running on your phone?
+            Not sent. Is Ohana Messenger running on your phone?
           </div>
         )}
       </div>

@@ -22,6 +22,10 @@ if (config.has('storagePath')) {
   );
 } else if (OS.isAppImage()) {
   userData = join(app.getPath('appData'), `${app.getName()} AppImage`);
+} else {
+  // AllIn: the app is now shown as "Ohana Messenger", but its data stays in the folder named after the old
+  // product name, so installed copies keep their link and chats.
+  userData = join(app.getPath('appData'), 'AllIn');
 }
 
 if (userData !== undefined) {
