@@ -41,6 +41,7 @@ import type { GoogleVoiceThreadSummary } from '../allin/types.std.ts';
 import {
   FantasyListRow,
   GoogleVoiceListRow,
+  MediaListRow,
   NewGoogleVoiceRow,
   NewPhoneTextRow,
 } from '../allin/ChatListRows.dom.tsx';
@@ -73,6 +74,7 @@ export enum RowType {
   // AllIn (ts/allin/ChatListRows.dom.tsx)
   AllInGoogleVoice = 'AllInGoogleVoice',
   AllInFantasy = 'AllInFantasy',
+  AllInMedia = 'AllInMedia',
   AllInNewGoogleVoice = 'AllInNewGoogleVoice',
   AllInNewPhoneText = 'AllInNewPhoneText',
 }
@@ -82,6 +84,7 @@ type AllInGoogleVoiceRowType = {
   thread: GoogleVoiceThreadSummary;
 };
 type AllInFantasyRowType = { type: RowType.AllInFantasy };
+type AllInMediaRowType = { type: RowType.AllInMedia };
 type AllInNewGoogleVoiceRowType = { type: RowType.AllInNewGoogleVoice };
 type AllInNewPhoneTextRowType = { type: RowType.AllInNewPhoneText };
 
@@ -226,6 +229,7 @@ export type Row =
   | EmptyResultsRowType
   | AllInGoogleVoiceRowType
   | AllInFantasyRowType
+  | AllInMediaRowType
   | AllInNewGoogleVoiceRowType
   | AllInNewPhoneTextRowType;
 
@@ -341,6 +345,7 @@ export function ConversationList({
         case RowType.UsernameSearchResult:
         case RowType.AllInGoogleVoice:
         case RowType.AllInFantasy:
+        case RowType.AllInMedia:
           return NORMAL_ROW_HEIGHT;
         case RowType.EmptyResults:
           return EMPTY_RESULTS_ROW_HEIGHT;
@@ -677,6 +682,10 @@ export function ConversationList({
         case RowType.AllInFantasy:
           key = 'allin-fantasy';
           result = <FantasyListRow />;
+          break;
+        case RowType.AllInMedia:
+          key = 'allin-media';
+          result = <MediaListRow />;
           break;
         case RowType.AllInNewGoogleVoice:
           key = 'allin-new-gv';

@@ -526,9 +526,236 @@ $allin-green: #34a853;
   -webkit-mask-size: 28px;
 }
 
+.AllInListRow__avatar--media {
+  background: rgba(#8e24aa, 0.2);
+  @include mixins.color-svg('../images/icons/v3/video/video-fill.svg', #8e24aa);
+  -webkit-mask-size: 26px;
+}
+
 .AllInListRow__content {
   flex: 1;
   min-width: 0;
+}
+
+// Media (movies, TV shows, music) in the conversation pane.
+.AllInMedia {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.AllInMedia__top {
+  padding: 16px 20px 8px;
+  border-bottom: 1px solid var(--axo-color-border-primary);
+}
+
+.AllInMedia__sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.AllInMedia__section {
+  padding: 6px 16px;
+  border: 1px solid var(--axo-color-border-primary);
+  border-radius: 18px;
+  background: none;
+  color: var(--axo-color-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    color: var(--axo-color-label-secondary);
+    cursor: default;
+  }
+}
+
+.AllInMedia__section--selected {
+  border-color: $allin-green;
+  background: rgba($allin-green, 0.2);
+}
+
+.AllInMedia__search {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+
+  input {
+    flex: 1;
+    padding: 8px 12px;
+    border: 1px solid var(--axo-color-border-primary);
+    border-radius: 18px;
+    background: var(--axo-color-fill-secondary);
+    color: var(--axo-color-label-primary);
+    font-size: 14px;
+    outline: none;
+  }
+}
+
+.AllInMedia__body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 20px 24px;
+}
+
+.AllInMedia__note {
+  margin: 24px 0;
+  color: var(--axo-color-label-secondary);
+  text-align: center;
+  line-height: 1.4;
+}
+
+.AllInMedia__result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--axo-color-label-primary);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--axo-color-fill-secondary);
+  }
+}
+
+.AllInMedia__thumb {
+  flex-shrink: 0;
+  width: 48px;
+  height: 72px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--axo-color-fill-secondary);
+}
+
+.AllInMedia__thumb--square {
+  height: 48px;
+}
+
+.AllInMedia__resultText {
+  flex: 1;
+  min-width: 0;
+}
+
+.AllInMedia__title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.AllInMedia__subtitle {
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--axo-color-label-secondary);
+}
+
+.AllInMedia__badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.AllInMedia__badge--have {
+  background: rgba($allin-green, 0.2);
+  color: $allin-green;
+}
+
+.AllInMedia__badge--partial,
+.AllInMedia__badge--wanted {
+  background: rgba(#f9a825, 0.2);
+  color: #f9a825;
+}
+
+.AllInMedia__back {
+  margin: 8px 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--axo-color-label-accent);
+  cursor: pointer;
+}
+
+.AllInMedia__detail {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.AllInMedia__poster {
+  flex-shrink: 0;
+  width: 180px;
+  border-radius: 8px;
+  background: var(--axo-color-fill-secondary);
+}
+
+.AllInMedia__detailText {
+  flex: 1;
+  min-width: 0;
+
+  h2 {
+    margin-bottom: 4px;
+  }
+
+  p {
+    line-height: 1.45;
+    white-space: pre-line;
+  }
+}
+
+.AllInMedia__state {
+  margin: 12px 0;
+  font-weight: 600;
+}
+
+.AllInMedia__state--have {
+  color: $allin-green;
+}
+
+.AllInMedia__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.AllInMedia__secondary {
+  padding: 8px 20px;
+  border: 1px solid $allin-green;
+  border-radius: 20px;
+  background: none;
+  color: $allin-green;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.AllInMedia__keyRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+
+  input {
+    flex: 1;
+    padding: 6px 10px;
+    border: 1px solid var(--axo-color-border-primary);
+    border-radius: 6px;
+    background: var(--axo-color-fill-secondary);
+    color: var(--axo-color-label-primary);
+    font-family: monospace;
+  }
 }
 
 .AllInListRow__top,

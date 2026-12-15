@@ -22,6 +22,7 @@ export type AllInPane =
   | { kind: 'phoneText'; conversationId: string }
   | { kind: 'newPhoneText' }
   | { kind: 'fantasy' }
+  | { kind: 'media' }
   | { kind: 'settings' };
 
 /** A Google Voice text being sent (kept here, not in the pane, so it survives switching conversations). */
@@ -44,6 +45,8 @@ export type AllInState = Readonly<{
   gvNames: Readonly<Record<string, string>>;
   fantasySignedIn: boolean;
   fantasyLeague: EspnLeague | undefined;
+  /** The Media row is switched on and at least one media server has a key. */
+  mediaShown: boolean;
   openPane: AllInPane | undefined;
   gvOutbox: ReadonlyArray<OutboxItem>;
 }>;
@@ -58,6 +61,7 @@ let state: AllInState = {
   gvNames: {},
   fantasySignedIn: false,
   fantasyLeague: undefined,
+  mediaShown: false,
   openPane: undefined,
   gvOutbox: [],
 };
@@ -191,6 +195,20 @@ export async function refreshFantasy(): Promise<void> {
   }
 }
 
+export async function refreshMedia(): Promise<void> {
+  try {
+    const status = await window.AllIn.api.mediaStatus();
+    const shown =
+      status.enabled && Object.values(status.signedIn).some(Boolean);
+    setState({ mediaShown: shown });
+    if (!shown && state.openPane?.kind === 'media') {
+      openAllInPane(undefined);
+    }
+  } catch {
+    // Keep the row as it was.
+  }
+}
+
 const SEND_ATTEMPTS = 3;
 const RETRY_DELAYS_MS = [5_000, 15_000];
 
@@ -284,6 +302,7 @@ export function startAllIn(): void {
 
   void refreshGoogleVoice();
   void refreshFantasy();
+  void refreshMedia();
   startPhoneTexts();
   setPhoneTextsOpenHandler(conversationId => {
     window.reduxActions.nav.changeLocation({

@@ -109,6 +109,31 @@ export function FantasyListRow(): JSX.Element {
   );
 }
 
+export function MediaListRow(): JSX.Element {
+  const { openPane } = useAllInState();
+  return (
+    <button
+      type="button"
+      className={classNames('AllInListRow', 'AllInListRow--media', {
+        'AllInListRow--selected': openPane?.kind === 'media',
+      })}
+      onClick={() => openAllInPane({ kind: 'media' })}
+    >
+      <div className="AllInListRow__avatar AllInListRow__avatar--media" />
+      <div className="AllInListRow__content">
+        <div className="AllInListRow__top">
+          <span className="AllInListRow__name">Media</span>
+        </div>
+        <div className="AllInListRow__bottom">
+          <span className="AllInListRow__snippet">
+            Movies · TV Shows · Music · Books
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
 /** The "New text message" choice (sent through the phone) in Signal's new-message list. */
 export function NewPhoneTextRow(): JSX.Element {
   return (

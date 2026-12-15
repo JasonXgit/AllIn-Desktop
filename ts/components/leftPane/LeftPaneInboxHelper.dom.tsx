@@ -44,6 +44,7 @@ export type LeftPaneInboxPropsType = {
 export type AllInInboxData = Readonly<{
   googleVoiceThreads: ReadonlyArray<GoogleVoiceThreadSummary>;
   showFantasy: boolean;
+  showMedia?: boolean;
 }>;
 
 const NO_ALLIN: AllInInboxData = { googleVoiceThreads: [], showFantasy: false };
@@ -61,7 +62,8 @@ export class LeftPaneInboxHelper extends LeftPaneHelper<LeftPaneInboxPropsType> 
   readonly #searchConversation: undefined | ConversationType;
   readonly #selectedChatFolder: ChatFolder | null;
   readonly #filterByUnread: boolean;
-  readonly #showFantasy: boolean;
+  /** AllIn rows pinned at the very top (Media, Fantasy Football). */
+  readonly #topRows: ReadonlyArray<Row>;
   /** Unpinned Signal conversations and Google Voice threads, newest first. */
   readonly #mainRows: ReadonlyArray<Row>;
 
@@ -98,7 +100,14 @@ export class LeftPaneInboxHelper extends LeftPaneHelper<LeftPaneInboxPropsType> 
       !searchConversation &&
       (selectedChatFolder == null ||
         selectedChatFolder.folderType === ChatFolderType.ALL);
-    this.#showFantasy = showAllIn && allin.showFantasy;
+    const topRows: Array<Row> = [];
+    if (showAllIn && allin.showMedia) {
+      topRows.push({ type: RowType.AllInMedia });
+    }
+    if (showAllIn && allin.showFantasy) {
+      topRows.push({ type: RowType.AllInFantasy });
+    }
+    this.#topRows = topRows;
 
     const gvThreads = showAllIn ? allin.googleVoiceThreads : [];
     const mainRows: Array<Row> = [];
@@ -123,7 +132,7 @@ export class LeftPaneInboxHelper extends LeftPaneHelper<LeftPaneInboxPropsType> 
 
   /** Changes when rows of a different height move, so the list must re-measure. */
   getRowHeightKey(): string {
-    return `${this.#showFantasy}|${this.#pinnedConversations.length}|${this.#hasNotPinned()}`;
+    return `${this.#topRows.length}|${this.#pinnedConversations.length}|${this.#hasNotPinned()}`;
   }
 
   getRowCount(): number {
@@ -137,7 +146,7 @@ export class LeftPaneInboxHelper extends LeftPaneHelper<LeftPaneInboxPropsType> 
     }
     const buttonCount = this.#shouldShowArchiveButton() ? 1 : 0;
     return (
-      (this.#showFantasy ? 1 : 0) +
+      this.#topRows.length +
       headerCount +
       this.#pinnedConversations.length +
       this.#mainRows.length +
@@ -273,12 +282,10 @@ export class LeftPaneInboxHelper extends LeftPaneHelper<LeftPaneInboxPropsType> 
 
     let index = rowIndex;
 
-    if (this.#showFantasy) {
-      if (index === 0) {
-        return { type: RowType.AllInFantasy };
-      }
-      index -= 1;
+    if (index < this.#topRows.length) {
+      return this.#topRows[index];
     }
+    index -= this.#topRows.length;
 
     if (this.#hasPinned()) {
       if (index === 0) {
@@ -335,7 +342,7 @@ export class LeftPaneInboxHelper extends LeftPaneHelper<LeftPaneInboxPropsType> 
       conversation: Readonly<ConversationListItemPropsType>
     ) => conversation.id === selectedConversationId;
 
-    const fantasyOffset = this.#showFantasy ? 1 : 0;
+    const fantasyOffset = this.#topRows.length;
     const pinnedConversationIndex = this.#pinnedConversations.findIndex(
       isConversationSelected
     );
@@ -360,7 +367,7 @@ export class LeftPaneInboxHelper extends LeftPaneHelper<LeftPaneInboxPropsType> 
   override requiresFullWidth(): boolean {
     const hasNoConversations =
       !this.#mainRows.length &&
-      !this.#showFantasy &&
+      !this.#topRows.length &&
       !this.#pinnedConversations.length &&
       !this.#archivedConversations.length;
     return hasNoConversations || this.#isAboutToSearch;

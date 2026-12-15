@@ -6,8 +6,17 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { JSX } from 'react';
-import type { FantasyStatus, GoogleVoiceStatus } from './types.std.ts';
-import { refreshFantasy, refreshGoogleVoice } from './store.dom.ts';
+import type {
+  FantasyStatus,
+  GoogleVoiceStatus,
+  MediaSection,
+  MediaStatus,
+} from './types.std.ts';
+import {
+  refreshFantasy,
+  refreshGoogleVoice,
+  refreshMedia,
+} from './store.dom.ts';
 
 export function AllInSettingsTab(): JSX.Element {
   const [gv, setGv] = useState<GoogleVoiceStatus | undefined>();
@@ -144,7 +153,148 @@ export function AllInSettingsTab(): JSX.Element {
             </button>
           </>
         )}
+
+        <MediaSettings />
       </div>
     </div>
+  );
+}
+
+const MEDIA_SITES: ReadonlyArray<{
+  section: MediaSection;
+  label: string;
+  site: string;
+}> = [
+  { section: 'movies', label: 'Movies', site: 'movies.jason.ky' },
+  { section: 'tv', label: 'TV Shows', site: 'tv.jason.ky' },
+  { section: 'music', label: 'Music', site: 'music.jason.ky' },
+];
+
+/** Media: the on/off switch for the row in Chats, and a key "sign-in" for each media server. */
+function MediaSettings(): JSX.Element {
+  const [status, setStatus] = useState<MediaStatus | undefined>();
+  const [keys, setKeys] = useState<Partial<Record<MediaSection, string>>>({});
+  const [messages, setMessages] = useState<
+    Partial<Record<MediaSection, string>>
+  >({});
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setStatus(await window.AllIn.api.mediaStatus());
+    void refreshMedia();
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const signIn = async (section: MediaSection) => {
+    setBusy(true);
+    setMessages(m => ({ ...m, [section]: 'Checking…' }));
+    try {
+      const error = await window.AllIn.api.mediaSignIn(
+        section,
+        keys[section] ?? ''
+      );
+      setMessages(m => ({ ...m, [section]: error }));
+      if (!error) {
+        setKeys(k => ({ ...k, [section]: '' }));
+      }
+    } finally {
+      await load();
+      setBusy(false);
+    }
+  };
+
+  const signOut = async (section: MediaSection) => {
+    setBusy(true);
+    try {
+      await window.AllIn.api.mediaSignOut(section);
+    } finally {
+      await load();
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h3>Media (movies, TV shows, music)</h3>
+      {status && (
+        <label className="AllInTab__toggle">
+          <input
+            type="checkbox"
+            checked={status.enabled}
+            disabled={busy}
+            onChange={async e => {
+              setBusy(true);
+              try {
+                await window.AllIn.api.mediaSetEnabled(e.target.checked);
+              } finally {
+                await load();
+                setBusy(false);
+              }
+            }}
+          />
+          Show Media in Chats
+        </label>
+      )}
+      {status?.enabled && (
+        <>
+          <p className="AllInSettings__intro">
+            Sign in to each site with its API key (on the site: Settings ›
+            General › API Key). The keys are kept encrypted on this computer.
+          </p>
+          {MEDIA_SITES.map(({ section, label, site }) => (
+            <div key={section}>
+              <div className="AllInTab__toggle">
+                <strong>{label}</strong>&nbsp;· {site}
+              </div>
+              {status.signedIn[section] ? (
+                <>
+                  <div className="AllInTab__status">Signed in</div>
+                  <button
+                    type="button"
+                    className="AllInSettings__link"
+                    style={{ marginTop: 4 }}
+                    disabled={busy}
+                    onClick={() => void signOut(section)}
+                  >
+                    Sign out of {site}
+                  </button>
+                </>
+              ) : (
+                <form
+                  className="AllInMedia__keyRow"
+                  onSubmit={e => {
+                    e.preventDefault();
+                    void signIn(section);
+                  }}
+                >
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    placeholder="API key"
+                    value={keys[section] ?? ''}
+                    onChange={e =>
+                      setKeys(k => ({ ...k, [section]: e.target.value }))
+                    }
+                  />
+                  <button
+                    type="submit"
+                    className="AllInTab__button"
+                    disabled={busy || !keys[section]?.trim()}
+                  >
+                    Sign in
+                  </button>
+                </form>
+              )}
+              {messages[section] && !status.signedIn[section] && (
+                <div className="AllInTab__status">{messages[section]}</div>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+    </>
   );
 }

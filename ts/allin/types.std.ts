@@ -88,6 +88,41 @@ export type FantasyStatus = Readonly<{
   enabled: boolean;
 }>;
 
+/** The Media tab's sections; Books is shown but not connected yet. */
+export type MediaSection = 'movies' | 'tv' | 'music';
+
+/**
+ * have = downloaded; partial = some of it (episodes, tracks); wanted = on the request list but nothing yet;
+ * none = not on the request list.
+ */
+export type MediaState = 'have' | 'partial' | 'wanted' | 'none';
+
+export type MediaItem = Readonly<{
+  section: MediaSection;
+  type: 'movie' | 'series' | 'artist' | 'album';
+  /** Unique within a search, e.g. "movie:603". */
+  key: string;
+  title: string;
+  year: number | undefined;
+  /** Short line under the title, e.g. "Album · Radiohead" or "HBO · 5 seasons". */
+  subtitle: string;
+  overview: string;
+  posterUrl: string | undefined;
+  /** Set when it's on the server (have, partial or wanted). */
+  libraryId: number | undefined;
+  state: MediaState;
+  /** e.g. "We have 40 of 62 episodes". */
+  stateText: string;
+  /** The server's own record of it, sent back when adding. */
+  raw: unknown;
+}>;
+
+export type MediaStatus = Readonly<{
+  enabled: boolean;
+  /** Which sections have a working key. */
+  signedIn: Readonly<Record<MediaSection, boolean>>;
+}>;
+
 /** Every call the window can make to the main process; each is an ipcMain.handle channel named `allin:<name>`. */
 export type AllInApi = {
   gvStatus(): Promise<GoogleVoiceStatus>;
@@ -119,6 +154,20 @@ export type AllInApi = {
   fantasySetEnabled(enabled: boolean): Promise<void>;
   fantasyLeagues(): Promise<Array<EspnLeagueEntry>>;
   fantasyLeague(entry: EspnLeagueEntry): Promise<EspnLeague>;
+  mediaStatus(): Promise<MediaStatus>;
+  mediaSetEnabled(enabled: boolean): Promise<void>;
+  /** Checks the key with the server and saves it if it works; returns an error message otherwise. */
+  mediaSignIn(section: MediaSection, apiKey: string): Promise<string | undefined>;
+  mediaSignOut(section: MediaSection): Promise<void>;
+  mediaSearch(section: MediaSection, term: string): Promise<Array<MediaItem>>;
+  /** The item with its library state looked up again (episode/track counts). */
+  mediaDetails(item: MediaItem): Promise<MediaItem>;
+  /** Adds it to the request list with the server's default settings; [search] also starts looking for it now. */
+  mediaAdd(item: MediaItem, search: boolean): Promise<MediaItem>;
+  /** Starts looking for something already on the request list. */
+  mediaSearchNow(item: MediaItem): Promise<void>;
+  /** A data: URL for a poster (the window can't load pictures from other sites itself). */
+  mediaImage(url: string): Promise<string | undefined>;
 };
 
 /** Events the main process sends to the window: `allin:event` with one of these. */

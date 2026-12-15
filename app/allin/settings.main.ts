@@ -18,6 +18,10 @@ export type AllInSettings = {
   gvNotifications: boolean;
   /** Timestamp of the newest incoming text already notified (or skipped); 0 until the first check. */
   gvNotifiedUpTo: number;
+  /** The Media row in Chats (movies, TV shows, music). Off until switched on. */
+  mediaEnabled: boolean;
+  /** API keys for the media servers, encrypted with Windows' own protection (safeStorage), base64. */
+  mediaKeys: Partial<Record<'movies' | 'tv' | 'music', string>>;
 };
 
 const DEFAULTS: AllInSettings = {
@@ -25,6 +29,8 @@ const DEFAULTS: AllInSettings = {
   fantasyEnabled: true,
   gvNotifications: true,
   gvNotifiedUpTo: 0,
+  mediaEnabled: false,
+  mediaKeys: {},
 };
 
 let cached: AllInSettings | undefined;

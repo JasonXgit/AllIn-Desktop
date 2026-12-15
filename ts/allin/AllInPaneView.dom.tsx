@@ -10,6 +10,7 @@ import {
   NewGoogleVoicePane,
 } from './GoogleVoicePane.dom.tsx';
 import { FantasyPane } from './FantasyPane.dom.tsx';
+import { MediaPane } from './MediaPane.dom.tsx';
 import {
   NewPhoneTextPane,
   PhoneTextConversationPane,
@@ -38,6 +39,8 @@ export function AllInPaneView({ pane }: { pane: AllInPane }): JSX.Element {
       return <NewPhoneTextPane />;
     case 'fantasy':
       return <FantasyPane />;
+    case 'media':
+      return <MediaPane />;
     case 'settings':
       return <AllInSettingsTab />;
     default:

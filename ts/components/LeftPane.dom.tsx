@@ -355,8 +355,14 @@ export function LeftPane({
         })),
       ].sort((a, b) => b.dateMs - a.dateMs),
       showFantasy: allInState.fantasySignedIn,
+      showMedia: allInState.mediaShown,
     }),
-    [allInState.gvThreads, allInState.fantasySignedIn, phoneTexts.threads]
+    [
+      allInState.gvThreads,
+      allInState.fantasySignedIn,
+      allInState.mediaShown,
+      phoneTexts.threads,
+    ]
   );
   const allInRowHeightKey = useRef('');
 
