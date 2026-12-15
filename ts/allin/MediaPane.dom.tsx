@@ -14,7 +14,6 @@ import type {
   MediaSection,
   MediaStatus,
 } from './types.std.ts';
-import { openAllInPane } from './store.dom.ts';
 
 type Tab = MediaSection | 'books';
 
@@ -272,14 +271,6 @@ export function MediaPane(): JSX.Element {
                 }}
               >
                 Sign in with Google
-              </button>
-              <button
-                type="button"
-                className="AllInSettings__link"
-                style={{ margin: '12px auto 0' }}
-                onClick={() => openAllInPane({ kind: 'settings' })}
-              >
-                More sign-in options
               </button>
             </div>
           )}
