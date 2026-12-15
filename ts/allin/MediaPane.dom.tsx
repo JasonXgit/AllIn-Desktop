@@ -251,14 +251,35 @@ export function MediaPane(): JSX.Element {
 
           {section && status && !signedIn && (
             <div className="AllInMedia__note">
-              Sign in to {SITES[section]} first.
+              <p>
+                Sign in with the Google account you use for {SITES[section]}.
+              </p>
+              <button
+                type="button"
+                className="AllInTab__button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(undefined);
+                  try {
+                    setError(await api().mediaGoogleSignIn());
+                    setStatus(await api().mediaStatus());
+                  } catch (e) {
+                    setError(message(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Sign in with Google
+              </button>
               <button
                 type="button"
                 className="AllInSettings__link"
                 style={{ margin: '12px auto 0' }}
                 onClick={() => openAllInPane({ kind: 'settings' })}
               >
-                Open settings
+                More sign-in options
               </button>
             </div>
           )}

@@ -158,7 +158,13 @@ export type AllInApi = {
   mediaSetEnabled(enabled: boolean): Promise<void>;
   /** Checks the key with the server and saves it if it works; returns an error message otherwise. */
   mediaSignIn(section: MediaSection, apiKey: string): Promise<string | undefined>;
+  /**
+   * Signs in to all the media sites with Google (one window; the sites share the sign-in) and saves their keys.
+   * Returns an error message, or undefined when every site worked.
+   */
+  mediaGoogleSignIn(): Promise<string | undefined>;
   mediaSignOut(section: MediaSection): Promise<void>;
+  mediaSignOutAll(): Promise<void>;
   mediaSearch(section: MediaSection, term: string): Promise<Array<MediaItem>>;
   /** The item with its library state looked up again (episode/track counts). */
   mediaDetails(item: MediaItem): Promise<MediaItem>;

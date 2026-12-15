@@ -53,7 +53,12 @@ import type { MediaServer } from './MediaApi.main.ts';
 import { sign, warmUp } from './WaaSigner.main.ts';
 import { startUpdater } from './Updater.main.ts';
 import { getSettings, updateSettings } from './settings.main.ts';
-import { clearSession, getCookie, signIn } from './WebSession.main.ts';
+import {
+  clearSession,
+  getCookie,
+  getSession,
+  signIn,
+} from './WebSession.main.ts';
 
 const log = createLogger('AllIn');
 
@@ -85,6 +90,42 @@ function mediaServer(section: MediaSection): MediaServer {
     throw new Error(`Sign in to ${new URL(MEDIA_SERVERS[section]).host} in Settings first.`);
   }
   return { url: MEDIA_SERVERS[section], apiKey };
+}
+
+/** The media sites' Google sign-in (oauth2-proxy at arr.jason.ky) keeps its cookie here. */
+const MEDIA_PARTITION = 'persist:allin-media';
+
+function mediaHost(section: MediaSection): string {
+  return new URL(MEDIA_SERVERS[section]).host;
+}
+
+/**
+ * Reads [section]'s API key the way its own web page does: once signed in with Google, the site hands the page its
+ * settings (initialize.json in current versions, initialize.js in older ones), which include the key.
+ */
+async function readMediaKey(section: MediaSection): Promise<string | undefined> {
+  const media = getSession(MEDIA_PARTITION);
+  for (const file of ['initialize.json', 'initialize.js']) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const response = await media.fetch(`${MEDIA_SERVERS[section]}/${file}`, {
+        redirect: 'manual',
+        headers: { Accept: 'application/json, text/javascript' },
+      });
+      if (!response.ok) {
+        continue;
+      }
+      // eslint-disable-next-line no-await-in-loop
+      const text = await response.text();
+      const match = /["']?apiKey["']?\s*:\s*["']([A-Za-z0-9]{16,64})["']/.exec(text);
+      if (match?.[1]) {
+        return match[1];
+      }
+    } catch (error) {
+      log.warn(`Media: couldn't read ${file} from ${mediaHost(section)}`, error);
+    }
+  }
+  return undefined;
 }
 
 function saveMediaKey(section: MediaSection, apiKey: string | undefined): void {
@@ -275,10 +316,67 @@ export function initAllIn({
       }
       return error;
     },
+    async mediaGoogleSignIn() {
+      const sections = MEDIA_SECTIONS;
+      const failed: Array<string> = [];
+      let signedInOnce = false;
+      for (const section of sections) {
+        // eslint-disable-next-line no-await-in-loop
+        let key = await readMediaKey(section);
+        if (!key) {
+          // Not signed in for this site yet: show Google's page. After the first site, Google remembers the
+          // account, so the other sites usually pass straight through.
+          // eslint-disable-next-line no-await-in-loop
+          const ok = await signIn({
+            partition: MEDIA_PARTITION,
+            startUrl: `${MEDIA_SERVERS[section]}/`,
+            title: signedInOnce
+              ? `Signing in to ${mediaHost(section)}…`
+              : 'Sign in with Google',
+            parent: getMainWindow(),
+            isSignedIn: async url => new URL(url).host === mediaHost(section),
+          });
+          if (!ok) {
+            if (!signedInOnce) {
+              return 'Sign-in was cancelled.';
+            }
+            failed.push(mediaHost(section));
+            continue;
+          }
+          signedInOnce = true;
+          // eslint-disable-next-line no-await-in-loop
+          key = await readMediaKey(section);
+        }
+        signedInOnce = true;
+        const error = key
+          ? // eslint-disable-next-line no-await-in-loop
+            await mediaCheckKey(section, { url: MEDIA_SERVERS[section], apiKey: key })
+          : 'no key';
+        if (key && !error) {
+          saveMediaKey(section, key);
+        } else {
+          log.warn(`Media: ${mediaHost(section)} sign-in failed: ${error}`);
+          failed.push(mediaHost(section));
+        }
+      }
+      if (failed.length === sections.length) {
+        return 'Couldn’t sign in. That Google account may not have access to the family media sites.';
+      }
+      return failed.length
+        ? `Signed in, except ${failed.join(' and ')}.`
+        : undefined;
+    },
     async mediaSignOut(section) {
       if (isMediaSection(section)) {
         saveMediaKey(section, undefined);
       }
+      if (MEDIA_SECTIONS.every(s => mediaKey(s) == null)) {
+        await clearSession(MEDIA_PARTITION);
+      }
+    },
+    async mediaSignOutAll() {
+      MEDIA_SECTIONS.forEach(s => saveMediaKey(s, undefined));
+      await clearSession(MEDIA_PARTITION);
     },
     async mediaSearch(section, term) {
       return mediaSearch(section, mediaServer(section), String(term));

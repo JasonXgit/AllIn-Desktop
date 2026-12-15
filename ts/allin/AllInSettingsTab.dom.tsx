@@ -178,11 +178,26 @@ function MediaSettings(): JSX.Element {
     Partial<Record<MediaSection, string>>
   >({});
   const [busy, setBusy] = useState(false);
+  const [googleMessage, setGoogleMessage] = useState<string | undefined>();
+  const [showKeys, setShowKeys] = useState(false);
 
   const load = useCallback(async () => {
     setStatus(await window.AllIn.api.mediaStatus());
     void refreshMedia();
   }, []);
+
+  const googleSignIn = async () => {
+    setBusy(true);
+    setGoogleMessage('Signing in…');
+    try {
+      setGoogleMessage(await window.AllIn.api.mediaGoogleSignIn());
+    } catch {
+      setGoogleMessage('Couldn’t sign in. Try again in a minute.');
+    } finally {
+      await load();
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -240,9 +255,62 @@ function MediaSettings(): JSX.Element {
       )}
       {status?.enabled && (
         <>
+          {MEDIA_SITES.every(({ section }) => status.signedIn[section]) ? (
+            <>
+              <div className="AllInTab__status">
+                Signed in to Movies, TV Shows and Music.
+              </div>
+              <button
+                type="button"
+                className="AllInSettings__link"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    await window.AllIn.api.mediaSignOutAll();
+                  } finally {
+                    setGoogleMessage(undefined);
+                    await load();
+                    setBusy(false);
+                  }
+                }}
+              >
+                Sign out of Media
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="AllInSettings__intro">
+                Sign in with the Google account you use for the family&apos;s
+                movie, TV and music sites.
+              </p>
+              <button
+                type="button"
+                className="AllInTab__button"
+                disabled={busy}
+                onClick={() => void googleSignIn()}
+              >
+                Sign in with Google
+              </button>
+            </>
+          )}
+          {googleMessage && (
+            <div className="AllInTab__status">{googleMessage}</div>
+          )}
+          <button
+            type="button"
+            className="AllInSettings__link"
+            onClick={() => setShowKeys(!showKeys)}
+          >
+            {showKeys ? 'Hide each site' : 'Show each site'}
+          </button>
+        </>
+      )}
+      {status?.enabled && showKeys && (
+        <>
           <p className="AllInSettings__intro">
-            Sign in to each site with its API key (on the site: Settings ›
-            General › API Key). The keys are kept encrypted on this computer.
+            Or sign in to one site with its API key (on the site: Settings ›
+            General › API Key). Keys are kept encrypted on this computer.
           </p>
           {MEDIA_SITES.map(({ section, label, site }) => (
             <div key={section}>
