@@ -17,7 +17,7 @@ import {
   GLOBAL_ZONE,
   signalProtocolStore,
 } from '../SignalProtocolStore.preload.ts';
-import { DataWriter } from '../sql/Client.preload.ts';
+import { DataWriter } from '../sql/Client.dom.ts';
 import type { ConversationModel } from '../models/conversations.preload.ts';
 import { assertDev, strictAssert } from '../util/assert.std.ts';
 import { parseIntOrThrow } from '../util/parseIntOrThrow.std.ts';
@@ -55,11 +55,11 @@ import { BodyRange } from '../types/BodyRange.std.ts';
 import type { RawBodyRange } from '../types/BodyRange.std.ts';
 import type { StoryContextType } from '../types/Util.std.ts';
 import { concat, isEmpty } from '../util/iterables.std.ts';
-import type { SendTypesType } from '../util/handleMessageSend.preload.ts';
+import type { SendTypesType } from '../util/handleMessageSend.dom.ts';
 import {
   shouldSaveProto,
   sendTypesEnum,
-} from '../util/handleMessageSend.preload.ts';
+} from '../util/handleMessageSend.dom.ts';
 import type { DurationInSeconds } from '../util/durations/index.std.ts';
 import { SignalService as Proto } from '../protobuf/index.std.ts';
 import { createLogger } from '../logging/log.std.ts';
@@ -77,7 +77,7 @@ import type {
   DeleteMessageSyncTarget,
   AddressableMessage,
 } from './messageReceiverEvents.std.ts';
-import { getConversationFromTarget } from '../util/syncIdentifiers.preload.ts';
+import { getConversationFromTarget } from '../util/syncIdentifiers.dom.ts';
 import type {
   CallDetails,
   CallHistoryDetails,
@@ -94,10 +94,9 @@ import {
   getProtoForCallHistory,
 } from '../util/callDisposition.preload.ts';
 import { MAX_MESSAGE_COUNT } from '../util/deleteForMe.types.std.ts';
-import { isProtoBinaryEncodingEnabled } from '../util/isProtoBinaryEncodingEnabled.dom.ts';
 import type { GroupSendToken } from '../types/GroupSendEndorsements.std.ts';
 import type { OutgoingPollVote, PollCreateType } from '../types/Polls.dom.ts';
-import { itemStorage } from './Storage.preload.ts';
+import { itemStorage } from './Storage.dom.ts';
 import { accountManager } from './AccountManager.preload.ts';
 import type {
   SendPinMessageType,
@@ -106,6 +105,7 @@ import type {
 import type { Emoji } from '../axo/emoji.std.ts';
 import type { BlockedNumber } from '../types/StorageKeys.std.ts';
 import { isAciString } from '../util/isAciString.std.ts';
+import { GroupId } from '@signalapp/types';
 
 const log = createLogger('SendMessage');
 
@@ -142,6 +142,7 @@ export type OutgoingQuoteAttachmentType = Readonly<{
 export type OutgoingQuoteType = Readonly<{
   isGiftBadge?: boolean;
   id?: number;
+  groupId: GroupId | null;
   authorAci?: AciString;
   text?: string;
   attachments: ReadonlyArray<OutgoingQuoteAttachmentType>;
@@ -385,6 +386,13 @@ class Message {
 
     let requiredProtocolVersion = 0;
 
+    if (this.isViewOnce) {
+      requiredProtocolVersion = Math.max(
+        requiredProtocolVersion,
+        Proto.DataMessage.ProtocolVersion.VIEW_ONCE_VIDEO
+      );
+    }
+
     if (this.body) {
       const mentionCount = this.bodyRanges
         ? this.bodyRanges.filter(BodyRange.isMention).length
@@ -523,13 +531,11 @@ class Message {
           ? Proto.DataMessage.Quote.Type.GIFT_BADGE
           : Proto.DataMessage.Quote.Type.NORMAL,
         id: this.quote.id === undefined ? null : BigInt(this.quote.id),
-        authorAciBinary:
-          this.quote.authorAci && isProtoBinaryEncodingEnabled()
-            ? toAciObject(this.quote.authorAci).getRawUuidBytes()
-            : null,
-        authorAci: isProtoBinaryEncodingEnabled()
-          ? null
-          : (this.quote.authorAci ?? null),
+        authorAciBinary: this.quote.authorAci
+          ? toAciObject(this.quote.authorAci).getRawUuidBytes()
+          : null,
+        groupId: this.quote.groupId ? GroupId.encode(this.quote.groupId) : null,
+        authorAci: null,
         text: this.quote.text ?? null,
         attachments: this.quote.attachments.map(attachment => {
           return {
@@ -584,13 +590,10 @@ class Message {
     if (this.storyContext) {
       storyContext = {
         sentTimestamp: BigInt(this.storyContext.timestamp),
-        authorAciBinary:
-          this.storyContext.authorAci && isProtoBinaryEncodingEnabled()
-            ? toAciObject(this.storyContext.authorAci).getRawUuidBytes()
-            : null,
-        authorAci: isProtoBinaryEncodingEnabled()
-          ? null
-          : (this.storyContext.authorAci ?? null),
+        authorAciBinary: this.storyContext.authorAci
+          ? toAciObject(this.storyContext.authorAci).getRawUuidBytes()
+          : null,
+        authorAci: null,
       };
     }
 
@@ -680,13 +683,10 @@ class Message {
         ? ({
             emoji: this.reaction.emoji ?? null,
             remove: Boolean(this.reaction.remove),
-            targetAuthorAciBinary:
-              this.reaction.targetAuthorAci && isProtoBinaryEncodingEnabled()
-                ? toAciObject(this.reaction.targetAuthorAci).getRawUuidBytes()
-                : null,
-            targetAuthorAci: isProtoBinaryEncodingEnabled()
-              ? null
-              : (this.reaction.targetAuthorAci ?? null),
+            targetAuthorAciBinary: this.reaction.targetAuthorAci
+              ? toAciObject(this.reaction.targetAuthorAci).getRawUuidBytes()
+              : null,
+            targetAuthorAci: null,
             targetSentTimestamp:
               this.reaction.targetTimestamp == null
                 ? null
@@ -1548,7 +1548,12 @@ export class MessageSender {
       editMessage = Proto.EditMessage.decode(encodedEditMessage);
       message = null;
     } else if (encodedDataMessage) {
-      message = Proto.DataMessage.decode(encodedDataMessage);
+      const dataMessage = Proto.DataMessage.decode(encodedDataMessage);
+      // Our other devices can't view our own view-once media, so don't send them
+      //   the attachments. This matches iOS and Android.
+      message = dataMessage.isViewOnce
+        ? { ...dataMessage, attachments: [] }
+        : dataMessage;
       editMessage = null;
     } else {
       message = null;
@@ -1580,17 +1585,10 @@ export class MessageSender {
           }
           return {
             unidentified: conversationIdsWithSealedSender.has(conversationId),
-            ...(isProtoBinaryEncodingEnabled()
-              ? {
-                  destinationServiceId: null,
-                  destinationServiceIdBinary: serviceId
-                    ? toServiceIdObject(serviceId).getServiceIdBinary()
-                    : null,
-                }
-              : {
-                  destinationServiceId: serviceId ?? null,
-                  destinationServiceIdBinary: null,
-                }),
+            destinationServiceId: null,
+            destinationServiceIdBinary: serviceId
+              ? toServiceIdObject(serviceId).getServiceIdBinary()
+              : null,
             destinationPniIdentityKey,
           };
         },
@@ -1603,17 +1601,10 @@ export class MessageSender {
         sent: {
           timestamp: BigInt(timestamp),
           destinationE164: destinationE164 ?? null,
-          ...(isProtoBinaryEncodingEnabled()
-            ? {
-                destinationServiceId: null,
-                destinationServiceIdBinary: destinationServiceId
-                  ? toServiceIdObject(destinationServiceId).getServiceIdBinary()
-                  : null,
-              }
-            : {
-                destinationServiceId: destinationServiceId ?? null,
-                destinationServiceIdBinary: null,
-              }),
+          destinationServiceId: null,
+          destinationServiceIdBinary: destinationServiceId
+            ? toServiceIdObject(destinationServiceId).getServiceIdBinary()
+            : null,
           expirationStartTimestamp: expirationStartTimestamp
             ? BigInt(expirationStartTimestamp)
             : null,
@@ -1624,21 +1615,12 @@ export class MessageSender {
                 recipient
               ): Proto.SyncMessage.Sent.StoryMessageRecipient.Params => {
                 return {
-                  ...(isProtoBinaryEncodingEnabled()
-                    ? {
-                        destinationServiceId: null,
-                        destinationServiceIdBinary:
-                          recipient.destinationServiceId
-                            ? toServiceIdObject(
-                                recipient.destinationServiceId
-                              ).getServiceIdBinary()
-                            : null,
-                      }
-                    : {
-                        destinationServiceId:
-                          recipient.destinationServiceId ?? null,
-                        destinationServiceIdBinary: null,
-                      }),
+                  destinationServiceId: null,
+                  destinationServiceIdBinary: recipient.destinationServiceId
+                    ? toServiceIdObject(
+                        recipient.destinationServiceId
+                      ).getServiceIdBinary()
+                    : null,
                   isAllowedToReply: recipient.isAllowedToReply,
                   distributionListIds: recipient.distributionListIds,
                 };
@@ -2296,21 +2278,13 @@ export class MessageSender {
 
     const read = new Array<Proto.SyncMessage.Read.Params>();
     for (const r of reads) {
-      if (isProtoBinaryEncodingEnabled()) {
-        read.push({
-          timestamp: BigInt(r.timestamp),
-          senderAci: null,
-          senderAciBinary: r.senderAci
-            ? toAciObject(r.senderAci).getRawUuidBytes()
-            : null,
-        });
-      } else {
-        read.push({
-          timestamp: BigInt(r.timestamp),
-          senderAci: r.senderAci ?? null,
-          senderAciBinary: null,
-        });
-      }
+      read.push({
+        timestamp: BigInt(r.timestamp),
+        senderAci: null,
+        senderAciBinary: r.senderAci
+          ? toAciObject(r.senderAci).getRawUuidBytes()
+          : null,
+      });
     }
 
     const syncMessage = MessageSender.padSyncMessage({
@@ -2343,22 +2317,13 @@ export class MessageSender {
     const myAci = itemStorage.user.getCheckedAci();
 
     const viewed = views.map(
-      ({ senderAci, timestamp }): Proto.SyncMessage.Viewed.Params => {
-        if (isProtoBinaryEncodingEnabled()) {
-          return {
-            timestamp: BigInt(timestamp),
-            senderAci: null,
-            senderAciBinary: senderAci
-              ? toAciObject(senderAci).getRawUuidBytes()
-              : null,
-          };
-        }
-        return {
-          timestamp: BigInt(timestamp),
-          senderAci: senderAci ?? null,
-          senderAciBinary: null,
-        };
-      }
+      ({ senderAci, timestamp }): Proto.SyncMessage.Viewed.Params => ({
+        timestamp: BigInt(timestamp),
+        senderAci: null,
+        senderAciBinary: senderAci
+          ? toAciObject(senderAci).getRawUuidBytes()
+          : null,
+      })
     );
 
     const syncMessage = MessageSender.padSyncMessage({
@@ -2406,13 +2371,8 @@ export class MessageSender {
     const viewOnceOpen: Proto.SyncMessage.ViewOnceOpen.Params = {
       timestamp: BigInt(timestamp),
       senderAci: null,
-      senderAciBinary: null,
+      senderAciBinary: toAciObject(senderAci).getRawUuidBytes(),
     };
-    if (isProtoBinaryEncodingEnabled()) {
-      viewOnceOpen.senderAciBinary = toAciObject(senderAci).getRawUuidBytes();
-    } else {
-      viewOnceOpen.senderAci = senderAci;
-    }
 
     const syncMessage = MessageSender.padSyncMessage({
       content: {
@@ -2457,7 +2417,9 @@ export class MessageSender {
         timestamp: item.blockedAt ? BigInt(item.blockedAt) : null,
         e164: item.e164,
       })),
-      acisBinary: null,
+      acisBinary: options.acis.map(item =>
+        toAciObject(item.aci).getRawUuidBytes()
+      ),
       acis: null,
       blockedAcis: options.acis.map(item => ({
         timestamp: item.blockedAt ? BigInt(item.blockedAt) : null,
@@ -2470,13 +2432,6 @@ export class MessageSender {
         groupId: item.groupId,
       })),
     };
-    if (isProtoBinaryEncodingEnabled()) {
-      blocked.acisBinary = options.acis.map(item =>
-        toAciObject(item.aci).getRawUuidBytes()
-      );
-    } else {
-      blocked.acis = options.acis.map(item => item.aci);
-    }
 
     const syncMessage = MessageSender.padSyncMessage({
       content: {
@@ -2515,19 +2470,13 @@ export class MessageSender {
       {
         type: options.type,
         groupId: options.groupId ? options.groupId : null,
-        threadAciBinary: null,
+        threadAciBinary:
+          options.threadAci !== undefined
+            ? toAciObject(options.threadAci).getRawUuidBytes()
+            : null,
         threadAci: null,
       };
 
-    if (options.threadAci !== undefined) {
-      if (isProtoBinaryEncodingEnabled()) {
-        messageRequestResponse.threadAciBinary = toAciObject(
-          options.threadAci
-        ).getRawUuidBytes();
-      } else {
-        messageRequestResponse.threadAci = options.threadAci;
-      }
-    }
     const syncMessage = MessageSender.padSyncMessage({
       content: {
         messageRequestResponse,
@@ -2613,16 +2562,10 @@ export class MessageSender {
       identityKey,
       nullMessage: MessageSender.getRandomPadding(),
       destinationAci: null,
-      destinationAciBinary: null,
+      destinationAciBinary: destinationAci
+        ? toAciObject(destinationAci).getRawUuidBytes()
+        : null,
     };
-    if (destinationAci) {
-      if (isProtoBinaryEncodingEnabled()) {
-        verified.destinationAciBinary =
-          toAciObject(destinationAci).getRawUuidBytes();
-      } else {
-        verified.destinationAci = destinationAci;
-      }
-    }
 
     const syncMessage = MessageSender.padSyncMessage({
       content: {
@@ -3066,33 +3009,21 @@ function toAddressableMessage(
 
   let author: Proto.AddressableMessage.Params['author'];
   if (message.type === 'aci') {
-    if (isProtoBinaryEncodingEnabled()) {
-      author = {
-        authorServiceIdBinary: toAciObject(
-          message.authorAci
-        ).getServiceIdBinary(),
-      };
-    } else {
-      author = {
-        authorServiceId: message.authorAci,
-      };
-    }
+    author = {
+      authorServiceIdBinary: toAciObject(
+        message.authorAci
+      ).getServiceIdBinary(),
+    };
   } else if (message.type === 'e164') {
     author = {
       authorE164: message.authorE164,
     };
   } else if (message.type === 'pni') {
-    if (isProtoBinaryEncodingEnabled()) {
-      author = {
-        authorServiceIdBinary: toPniObject(
-          message.authorPni
-        ).getServiceIdBinary(),
-      };
-    } else {
-      author = {
-        authorServiceId: message.authorPni,
-      };
-    }
+    author = {
+      authorServiceIdBinary: toPniObject(
+        message.authorPni
+      ).getServiceIdBinary(),
+    };
   } else {
     throw missingCaseError(message);
   }
@@ -3107,34 +3038,20 @@ function toConversationIdentifier(
   conversation: ConversationIdentifier
 ): Proto.ConversationIdentifier.Params {
   if (conversation.type === 'aci') {
-    if (isProtoBinaryEncodingEnabled()) {
-      return {
-        identifier: {
-          threadServiceIdBinary: toAciObject(
-            conversation.aci
-          ).getServiceIdBinary(),
-        },
-      };
-    }
     return {
       identifier: {
-        threadServiceId: conversation.aci,
+        threadServiceIdBinary: toAciObject(
+          conversation.aci
+        ).getServiceIdBinary(),
       },
     };
   }
   if (conversation.type === 'pni') {
-    if (isProtoBinaryEncodingEnabled()) {
-      return {
-        identifier: {
-          threadServiceIdBinary: toPniObject(
-            conversation.pni
-          ).getServiceIdBinary(),
-        },
-      };
-    }
     return {
       identifier: {
-        threadServiceId: conversation.pni,
+        threadServiceIdBinary: toPniObject(
+          conversation.pni
+        ).getServiceIdBinary(),
       },
     };
   }
@@ -3160,15 +3077,9 @@ function toBodyRange(bodyRange: RawBodyRange): Proto.BodyRange.Params {
 
   let associatedValue: Proto.BodyRange.Params['associatedValue'];
   if (BodyRange.isMention(bodyRange)) {
-    if (isProtoBinaryEncodingEnabled()) {
-      associatedValue = {
-        mentionAciBinary: toAciObject(bodyRange.mentionAci).getRawUuidBytes(),
-      };
-    } else {
-      associatedValue = {
-        mentionAci: bodyRange.mentionAci,
-      };
-    }
+    associatedValue = {
+      mentionAciBinary: toAciObject(bodyRange.mentionAci).getRawUuidBytes(),
+    };
   } else if (BodyRange.isFormatting(bodyRange)) {
     associatedValue = {
       style: bodyRange.style,

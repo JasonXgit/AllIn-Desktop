@@ -15,7 +15,7 @@ import lodash from 'lodash';
 
 import type { LocalizerType } from '../types/Util.std.ts';
 import type { UsernameReservationType } from '../types/Username.std.ts';
-import { ToastType } from '../types/Toast.dom.tsx';
+import { ToastType } from '../types/Toast.std.ts';
 import { missingCaseError } from '../util/missingCaseError.std.ts';
 import {
   getNickname,
@@ -27,7 +27,7 @@ import {
   UsernameReservationError,
 } from '../state/ducks/usernameEnums.std.ts';
 import type { ReserveUsernameOptionsType } from '../state/ducks/username.preload.ts';
-import type { ShowToastAction } from '../state/ducks/toast.preload.ts';
+import type { ShowToastAction } from '../state/ducks/toast.dom.ts';
 import { useConfirmDiscard } from '../hooks/useConfirmDiscard.dom.tsx';
 import { AxoButton } from '../axo/AxoButton.dom.tsx';
 import { AxoConfirmDialog } from '../axo/dialogs/AxoConfirmDialog.dom.tsx';

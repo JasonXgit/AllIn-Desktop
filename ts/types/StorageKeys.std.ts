@@ -3,7 +3,7 @@
 
 import type { PhoneNumberDiscoverability } from '../util/phoneNumberDiscoverability.std.ts';
 import type { RetryItemType } from '../services/retryPlaceholders.std.ts';
-import type { ConfigMapType as RemoteConfigType } from '../RemoteConfig.dom.ts';
+import type { ConfigMapType as RemoteConfigType } from '../RemoteConfig.std.ts';
 import type { ExtendedStorageID, UnknownRecord } from './StorageService.d.ts';
 
 import type { GroupCredentialType } from '../textsecure/WebAPI.preload.ts';
@@ -233,6 +233,7 @@ export type StorageAccessType = {
   notificationProfileSyncDisabled: boolean;
   observedCapabilities: {
     attachmentBackfill?: true;
+    replyPrivately?: true;
     usernameChangeSyncMessage?: true;
 
     // Note: Upon capability deprecation - change the value type to `never` and

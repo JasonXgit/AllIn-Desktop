@@ -16,8 +16,8 @@ import { OSAuthErrorDialog } from './preferences/OSAuthErrorDialog.dom.tsx';
 import { I18n } from './I18n.dom.tsx';
 import type { SettingsLocation } from '../types/Nav.std.ts';
 import { SettingsPage } from '../types/Nav.std.ts';
-import { ToastType } from '../types/Toast.dom.tsx';
-import type { ShowToastAction } from '../state/ducks/toast.preload.ts';
+import { ToastType } from '../types/Toast.std.ts';
+import type { ShowToastAction } from '../state/ducks/toast.dom.ts';
 import type {
   PromptOSAuthReasonType,
   PromptOSAuthResultType,
@@ -85,7 +85,9 @@ export function PreferencesLocalBackups({
   startLocalBackupExport: () => void;
 }): JSX.Element | null {
   const [authError, setAuthError] =
-    useState<Exclude<PromptOSAuthResultType, 'success' | 'unsupported'>>();
+    useState<
+      Exclude<PromptOSAuthResultType, 'success' | 'unsupported' | 'canceled'>
+    >();
   const [isAuthPending, setIsAuthPending] = useState<boolean>(false);
   const [isDisablePending, setIsDisablePending] = useState<boolean>(false);
   const [isShowingBackupKeyChangedModal, setIsShowingBackupKeyChangedModal] =
@@ -151,7 +153,7 @@ export function PreferencesLocalBackups({
         setSettingsLocation({
           page: SettingsPage.LocalBackupsKeyReference,
         });
-      } else {
+      } else if (result === 'error' || result === 'unauthorized') {
         setAuthError(result);
       }
     } catch (e) {

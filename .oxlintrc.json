@@ -940,6 +940,66 @@
             "importNames": ["expect", "should", "Should"],
             "message": "Please use assert",
             "allowTypeImports": true
+          },
+          {
+            "name": "react-aria-components",
+            "importNames": [
+              "ComboBox",
+              "Dialog",
+              "DialogTrigger",
+              "Menu",
+              "MenuTrigger",
+              "Modal",
+              "ModalOverlay",
+              "OverlayArrow",
+              "Popover",
+              "Select",
+              "SubmenuTrigger",
+              "Tooltip",
+              "TooltipTrigger"
+            ],
+            "message": "Overlays must be Radix layers (radix-ui or Axo) so focus scoping, aria-hidden and dismissal share one stack"
+          },
+          {
+            "name": "react-aria",
+            "importNames": [
+              "DismissButton",
+              "FocusScope",
+              "Overlay",
+              "OverlayContainer",
+              "OverlayProvider",
+              "useDialog",
+              "useInteractOutside",
+              "useMenuTrigger",
+              "useModal",
+              "useModalOverlay",
+              "useOverlay",
+              "useOverlayPosition",
+              "useOverlayTrigger",
+              "usePopover",
+              "usePreventScroll",
+              "useTooltip",
+              "useTooltipTrigger"
+            ],
+            "message": "Overlays must be Radix layers (radix-ui or Axo) so focus scoping, aria-hidden and dismissal share one stack"
+          },
+          {
+            "name": "@react-aria/focus",
+            "importNames": ["FocusScope", "useFocusManager"],
+            "message": "Use FocusScope from radix-ui/internal so it shares a stack with Radix layers"
+          },
+          {
+            "name": "@react-aria/interactions",
+            "importNames": ["useInteractOutside"],
+            "message": "Use a Radix layer's onInteractOutside/onPointerDownOutside"
+          },
+          {
+            "name": "@react-aria/overlays",
+            "message": "Overlays must be Radix layers (radix-ui or Axo) so focus scoping, aria-hidden and dismissal share one stack"
+          },
+          {
+            "name": "@react-aria/dialog",
+            "message": "Use a Radix Dialog or AxoDialog"
           }
         ]
       }
@@ -1668,6 +1728,16 @@
     {
       "files": [
         // file suffixes
+        "ts/**/*.sandbox.*"
+      ],
+      "env": { "browser": true },
+      "globals": {
+        "process": "readonly"
+      }
+    },
+    {
+      "files": [
+        // file suffixes
         "ts/**/*.dom.*",
         "ts/**/*.preload.*",
         // misc
@@ -2067,6 +2137,49 @@
           //   ...
           // These were explicitly excluded:
           //   1. "__dirname"
+        ]
+      }
+    },
+    {
+      "files": ["ts/**/*.preload.*"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          {
+            "name": "__dirname",
+            "message": "Use getAppRootDir() instead of __dirname"
+          },
+          {
+            "name": "Buffer",
+            "message": "Use Uint8Array and the ts/Bytes.std.ts helpers."
+          }
+        ],
+        "typescript/no-restricted-types": [
+          "error",
+          {
+            "types": {
+              "Buffer": {
+                "message": "Use Uint8Array and the ts/Bytes.std.ts helpers."
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      // Same as above, without "__dirname" (allowed in tests)
+      "files": [
+        "ts/test-electron/**/*.preload.*",
+        "ts/test-node/**/*.preload.*",
+        "ts/windows/main/*_test.preload.*"
+      ],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          {
+            "name": "Buffer",
+            "message": "Use Uint8Array and the ts/Bytes.std.ts helpers."
+          }
         ]
       }
     },

@@ -4,7 +4,7 @@
 import type { CallSummary } from '@signalapp/ringrtc';
 import type { ReadonlyDeep } from 'type-fest';
 import { v7 as generateUuid } from 'uuid';
-import OS from '../../util/os/osMain.node.ts';
+import OS from '../../util/os/osPreload.dom.ts';
 import type { ExplodePromiseResultType } from '../../util/explodePromise.std.ts';
 import type {
   GroupV2PendingMemberType,
@@ -45,6 +45,7 @@ import {
 import { isDownloaded } from '../../util/Attachment.std.ts';
 import type { MessageRequestState } from '../../components/conversation/MessageRequestActionsConfirmation.dom.tsx';
 import type { MessageForwardDraft } from '../../types/ForwardDraft.std.ts';
+import type { AttachmentForUIType } from '../../types/Attachment.std.ts';
 import { hydrateRanges } from '../../util/BodyRange.node.ts';
 import {
   getConversationSelector,
@@ -58,28 +59,28 @@ import type { LocalizerType } from '../../types/I18N.std.ts';
 import { linkCallRoute } from '../../util/signalRoutes.std.ts';
 import type { StartCallData } from '../../components/ConfirmLeaveCallModal.dom.tsx';
 import type { CallQualitySurvey } from '../../types/CallQualitySurvey.std.ts';
-import { getMessageById } from '../../messages/getMessageById.preload.ts';
+import { getMessageById } from '../../messages/getMessageById.dom.ts';
 import type { TapToViewNotAvailableModalData } from '../../components/TapToViewNotAvailableModal.dom.tsx';
 import type { BackfillFailureModalKind } from '../../components/BackfillFailureModal.dom.tsx';
 import type { SmartDraftGifMessageSendModalProps } from '../smart/DraftGifMessageSendModal.preload.tsx';
-import { onCriticalIdlePrimaryDeviceModalDismissed } from '../../util/handleServerAlerts.preload.ts';
+import { onCriticalIdlePrimaryDeviceModalDismissed } from '../../util/handleServerAlerts.dom.ts';
 import type { PinMessageDialogData } from '../smart/PinMessageDialog.preload.tsx';
 import type {
   ActionCreator,
   AsyncStateThunk,
   SyncStateThunk,
 } from '../types.std.ts';
-import { itemStorage } from '../../textsecure/Storage.preload.ts';
+import { itemStorage } from '../../textsecure/Storage.dom.ts';
 import type { ErrorModalDataProps } from '../../components/ErrorModal.dom.tsx';
 import { isDownloadableOrBackfillable } from '../../util/downloadAttachment.preload.ts';
 import { backupsService } from '../../services/backups/index.preload.ts';
 import { getHasMediaBackups } from '../selectors/items.dom.ts';
 import { registrationJobQueue } from '../../jobs/registrationJobQueue.preload.ts';
 import { toLogFormat } from '../../types/errors.std.ts';
-import { pinReminderService } from '../../services/pinReminder.preload.ts';
+import { pinReminderService } from '../../services/pinReminder.dom.ts';
 import { drop } from '../../util/drop.std.ts';
-import { showToast, type ToastActionType } from './toast.preload.ts';
-import { ToastType } from '../../types/Toast.dom.tsx';
+import { showToast, type ToastActionType } from './toast.dom.ts';
+import { ToastType } from '../../types/Toast.std.ts';
 
 const log = createLogger('globalModals');
 
@@ -1598,13 +1599,49 @@ function copyOverMessageAttributesIntoForwardMessages(
     if (messageDraft.originalMessageId !== attributes.id) {
       return messageDraft;
     }
+
+    const draftAttachments = messageDraft.attachments ?? [];
+    const sourceAttachments = attributes.attachments ?? [];
+
+    // Deduplicated attachments can share a path, each with its own token
+    const unmatched = new Map<string, Array<AttachmentForUIType>>();
+    for (const attachment of draftAttachments) {
+      if (attachment.path != null && attachment.reuseToken != null) {
+        const samePath = unmatched.get(attachment.path) ?? [];
+        unmatched.set(attachment.path, [...samePath, attachment]);
+      }
+    }
+
+    const attachments = sourceAttachments.map(attachment => {
+      const props = getPropsForAttachment(
+        attachment,
+        'attachment',
+        attributes,
+        {
+          hasMediaBackups,
+        }
+      );
+      // The message's own reuseToken isn't ours to release
+      const unprotected = { ...props, reuseToken: undefined };
+      if (attachment.path == null) {
+        return unprotected;
+      }
+      const samePath = unmatched.get(attachment.path);
+      if (samePath == null) {
+        return unprotected;
+      }
+      const match = samePath.shift();
+      if (match == null) {
+        return unprotected;
+      }
+      return { ...props, reuseToken: match.reuseToken };
+    });
+
+    // Keep attachments the message no longer has (e.g. deleted for everyone),
+    // so closing the modal still releases their protection
     return {
       ...messageDraft,
-      attachments: attributes.attachments?.map(attachment =>
-        getPropsForAttachment(attachment, 'attachment', attributes, {
-          hasMediaBackups,
-        })
-      ),
+      attachments: [...attachments, ...Array.from(unmatched.values()).flat()],
     };
   });
 }

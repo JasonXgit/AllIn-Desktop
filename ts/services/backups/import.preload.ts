@@ -11,10 +11,15 @@ import pMap from 'p-map';
 import { Writable } from 'node:stream';
 import lodash from 'lodash';
 import { CallLinkRootKey } from '@signalapp/ringrtc';
-import { MuteExpiration, TimestampMs, Uint32 } from '@signalapp/types';
+import {
+  type GroupId,
+  MuteExpiration,
+  TimestampMs,
+  Uint32,
+} from '@signalapp/types';
 
 import { Backups, SignalService } from '../../protobuf/index.std.ts';
-import { DataReader, DataWriter } from '../../sql/Client.preload.ts';
+import { DataReader, DataWriter } from '../../sql/Client.dom.ts';
 import {
   AttachmentDownloadSource,
   type StoryDistributionWithMembersType,
@@ -75,7 +80,7 @@ import {
   deriveGroupPublicParams,
   deriveAccessKeyFromProfileKey,
 } from '../../util/zkgroup.node.ts';
-import { incrementMessageCounter } from '../../util/incrementMessageCounter.preload.ts';
+import { incrementMessageCounter } from '../../util/incrementMessageCounter.dom.ts';
 import { generateMessageId } from '../../util/generateMessageId.node.ts';
 import { isAciString } from '../../util/isAciString.std.ts';
 import { PhoneNumberDiscoverability } from '../../util/phoneNumberDiscoverability.std.ts';
@@ -100,7 +105,7 @@ import { getBackupMediaRootKey } from './crypto.preload.ts';
 import type { GroupV2ChangeDetailType } from '../../types/groups.std.ts';
 import { queueAttachmentDownloads } from '../../util/queueAttachmentDownloads.preload.ts';
 import { isNotNil } from '../../util/isNotNil.std.ts';
-import { isGroup } from '../../util/whatTypeOfConversation.dom.ts';
+import { isGroup, isGroupV2 } from '../../util/whatTypeOfConversation.dom.ts';
 import {
   convertBackupMessageAttachmentToAttachment,
   convertFilePointerToAttachment,
@@ -145,25 +150,25 @@ import {
 } from '../../environment.std.ts';
 import { hasAttachmentDownloads } from '../../util/hasAttachmentDownloads.std.ts';
 import { isAdhoc, isNightly } from '../../util/version.std.ts';
-import { ToastType } from '../../types/Toast.dom.tsx';
-import { isConversationAccepted } from '../../util/isConversationAccepted.preload.ts';
+import { ToastType } from '../../types/Toast.std.ts';
+import { isConversationAccepted } from '../../util/isConversationAccepted.dom.ts';
 import { saveBackupsSubscriberData } from '../../util/backupSubscriptionData.preload.ts';
 import { postSaveUpdates } from '../../util/cleanup.preload.ts';
 import type { LinkPreviewType } from '../../types/message/LinkPreviews.std.ts';
-import { MessageModel } from '../../models/messages.preload.ts';
+import { MessageModel } from '../../models/messages.dom.ts';
 import {
   DEFAULT_PROFILE_COLOR,
   fromDayOfWeekArray,
   type NotificationProfileType,
 } from '../../types/NotificationProfile.std.ts';
 import { normalizeNotificationProfileId } from '../../types/NotificationProfile-node.node.ts';
-import { updateBackupMediaDownloadProgress } from '../../util/updateBackupMediaDownloadProgress.preload.ts';
-import { itemStorage } from '../../textsecure/Storage.preload.ts';
+import { updateBackupMediaDownloadProgress } from '../../util/updateBackupMediaDownloadProgress.dom.ts';
+import { itemStorage } from '../../textsecure/Storage.dom.ts';
 import { ChatFolderType } from '../../types/ChatFolder.std.ts';
 import type { ChatFolderId, ChatFolder } from '../../types/ChatFolder.std.ts';
-import { getPinnedMessagesLimit } from '../../util/pinnedMessages.dom.ts';
+import { getPinnedMessagesLimit } from '../../util/pinnedMessages.std.ts';
 import type { PinnedMessageParams } from '../../types/PinnedMessage.std.ts';
-import type { ThemeType } from '../../util/preload.preload.ts';
+import type { ThemeType } from '../../util/preload.sandbox.ts';
 import { toNumber } from '../../util/toNumber.std.ts';
 import { isKnownProtoEnumMember } from '../../util/isKnownProtoEnumMember.std.ts';
 import { Emoji } from '../../axo/emoji.std.ts';
@@ -316,7 +321,7 @@ export class BackupImportStream extends Writable {
   }
 
   override async _write(
-    data: Buffer<ArrayBuffer>,
+    data: Uint8Array<ArrayBuffer>,
     _enc: BufferEncoding,
     done: (error?: Error) => void
   ): Promise<void> {
@@ -433,7 +438,7 @@ export class BackupImportStream extends Writable {
       await window.ConversationController.checkForConflicts();
 
       itemStorage.reset();
-      await itemStorage.fetch();
+      await itemStorage.fetch({ DataReader, DataWriter });
 
       // Load identity keys we just saved.
       await signalProtocolStore.hydrateCaches();
@@ -1585,7 +1590,7 @@ export class BackupImportStream extends Writable {
     strictAssert(rootKeyBytes?.length, 'fromCallLink: rootKey is required');
     strictAssert(name, 'fromCallLink: name is required');
 
-    const rootKey = CallLinkRootKey.fromBytes(Buffer.from(rootKeyBytes));
+    const rootKey = CallLinkRootKey.fromBytes(rootKeyBytes);
 
     const callLink: CallLinkType = {
       roomId: getRoomIdFromRootKey(rootKey),
@@ -2526,6 +2531,17 @@ export class BackupImportStream extends Writable {
     const authorConvo = this.#recipientIdToConvo.get(quote.authorId);
     strictAssert(authorConvo !== undefined, 'author conversation not found');
 
+    const { privateReplyDescriptor } = quote;
+    const privateReplyGroupRecipientId =
+      privateReplyDescriptor?.privateReplyGroupRecipientId;
+    const privateReplyGroup =
+      privateReplyGroupRecipientId != null
+        ? this.#recipientIdToConvo.get(privateReplyGroupRecipientId)
+        : undefined;
+    const quotedGroupId =
+      privateReplyGroup && isGroupV2(privateReplyGroup)
+        ? privateReplyGroup.groupId
+        : undefined;
     return {
       id:
         getCheckedTimestampOrUndefinedFromLong(quote.targetSentTimestamp) ??
@@ -2534,6 +2550,9 @@ export class BackupImportStream extends Writable {
       authorAci: isAciString(authorConvo.serviceId)
         ? authorConvo.serviceId
         : undefined,
+      groupId: quotedGroupId as GroupId | undefined,
+      isPrivateReplyGroupUnknown:
+        privateReplyDescriptor?.unknownPrivateReply === true || undefined,
       author: isAciString(authorConvo.serviceId) ? undefined : authorConvo.e164,
       text: dropNull(quote.text?.body),
       bodyRanges: this.#fromBodyRanges(quote.text),

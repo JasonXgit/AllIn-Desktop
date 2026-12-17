@@ -42,6 +42,7 @@ minimumReleaseAgeExclude:
 
 trustPolicy: no-downgrade
 trustPolicyExclude:
+  - '@signalapp/*'
   - '@octokit/endpoint@9.0.6'
   - '@swc/core@1.10.16'
   - 'chokidar@4.0.3'
@@ -59,7 +60,6 @@ auditConfig:
     - GHSA-hfvx-25r5-qc3w # fabric (toSVG, disabled by patch)
     - GHSA-w22m-hvvm-xmwx # fabric (toSVG, disabled by patch)
     - GHSA-7g7r-gx96-252g # electron-builder > app-builder-lib
-    - GHSA-gcqx-w48m-w2h4 # deepmerge (no fixed version)
 
 overrides:
   '@electron/rebuild>node-gyp': '13.1.0'
@@ -180,27 +180,3 @@ allowedDeprecatedVersions:
   'uuid': '8.3.2 || 9.0.1'
   'whatwg-encoding': '2.0.0'
   'yaeti': '0.0.6'
-  '@yuku-parser/binding-win32-x64': '0.8.7'
-  '@yuku-parser/binding-darwin-x64': '0.8.7'
-  '@yuku-parser/binding-freebsd-x64': '0.8.7'
-  '@yuku-parser/binding-win32-arm64': '0.8.7'
-  '@yuku-parser/binding-darwin-arm64': '0.8.7'
-  '@yuku-parser/binding-android-arm64': '0.8.7'
-  '@yuku-parser/binding-linux-arm-gnu': '0.8.7'
-  '@yuku-parser/binding-linux-x64-gnu': '0.8.7'
-  '@yuku-parser/binding-linux-arm-musl': '0.8.7'
-  '@yuku-parser/binding-linux-x64-musl': '0.8.7'
-  '@yuku-parser/binding-linux-arm64-gnu': '0.8.7'
-  '@yuku-parser/binding-linux-arm64-musl': '0.8.7'
-  '@yuku-codegen/binding-win32-x64': '0.8.7'
-  '@yuku-codegen/binding-darwin-x64': '0.8.7'
-  '@yuku-codegen/binding-freebsd-x64': '0.8.7'
-  '@yuku-codegen/binding-win32-arm64': '0.8.7'
-  '@yuku-codegen/binding-darwin-arm64': '0.8.7'
-  '@yuku-codegen/binding-android-arm64': '0.8.7'
-  '@yuku-codegen/binding-linux-arm-gnu': '0.8.7'
-  '@yuku-codegen/binding-linux-x64-gnu': '0.8.7'
-  '@yuku-codegen/binding-linux-arm-musl': '0.8.7'
-  '@yuku-codegen/binding-linux-x64-musl': '0.8.7'
-  '@yuku-codegen/binding-linux-arm64-gnu': '0.8.7'
-  '@yuku-codegen/binding-linux-arm64-musl': '0.8.7'

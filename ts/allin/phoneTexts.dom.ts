@@ -10,7 +10,7 @@ import { ContentHint } from '@signalapp/libsignal-client';
 import * as Bytes from '../Bytes.std.ts';
 import { SignalService as Proto } from '../protobuf/index.std.ts';
 import { MessageSender } from '../textsecure/SendMessage.preload.ts';
-import { itemStorage } from '../textsecure/Storage.preload.ts';
+import { itemStorage } from '../textsecure/Storage.dom.ts';
 import { singleProtoJobQueue } from '../jobs/singleProtoJobQueue.preload.ts';
 import { setAllInRelayHandler } from './relay.std.ts';
 

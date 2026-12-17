@@ -72,7 +72,7 @@ import { getAnalogTime } from '../../../util/getAnalogTime.std.ts';
 import { getDateTimeFormatter } from '../../../util/formatTimestamp.dom.ts';
 import { Emoji } from '../../../axo/emoji.std.ts';
 import { AxoContextMenu } from '../../../axo/menus/AxoContextMenu.dom.tsx';
-import { ToastType } from '../../../types/Toast.dom.tsx';
+import { ToastType } from '../../../types/Toast.std.ts';
 
 const STICKER_GRID_COLUMNS = 4;
 const STICKER_GRID_CELL_WIDTH = 80;
@@ -286,10 +286,11 @@ export function FunPanelStickers({
         if (sticker.emoji == null) {
           return false;
         }
-        if (!Emoji.isParent(sticker.emoji)) {
+        const emoji = Emoji.matchIgnoringSelectors(sticker.emoji);
+        if (emoji == null || !Emoji.isParent(emoji)) {
           return false;
         }
-        return emojis.has(sticker.emoji);
+        return emojis.has(emoji);
       });
 
       return [

@@ -39,11 +39,11 @@ import {
   getSafeLongFromTimestamp,
   getTimestampFromLong,
 } from '../util/timestampLongUtils.std.ts';
-import { canHaveUsername } from '../util/getTitle.preload.ts';
+import { canHaveUsername } from '../util/getTitle.dom.ts';
 import {
   get as getUniversalExpireTimer,
   set as setUniversalExpireTimer,
-} from '../util/universalExpireTimer.preload.ts';
+} from '../util/universalExpireTimer.dom.ts';
 import {
   isDirectConversation,
   isGroupV1,
@@ -56,19 +56,15 @@ import { createLogger } from '../logging/log.std.ts';
 import { normalizeStoryDistributionId } from '../types/StoryDistributionId.std.ts';
 import type { StoryDistributionIdString } from '../types/StoryDistributionId.std.ts';
 import type { ServiceIdString } from '../types/ServiceId.std.ts';
-import {
-  ServiceIdKind,
-  normalizeServiceId,
-  toUntaggedPni,
-} from '../types/ServiceId.std.ts';
+import { ServiceIdKind, normalizeServiceId } from '../types/ServiceId.std.ts';
 import { isAciString } from '../util/isAciString.std.ts';
-import { isSignalServiceId } from '../types/SignalConversation.std.ts';
+import { isReservedServiceId } from '../types/ReservedConversations.std.ts';
 import * as Stickers from '../types/Stickers.preload.ts';
 import type {
   StoryDistributionWithMembersType,
   StickerPackInfoType,
 } from '../sql/Interface.std.ts';
-import { DataReader, DataWriter } from '../sql/Client.preload.ts';
+import { DataReader, DataWriter } from '../sql/Client.dom.ts';
 import { MY_STORY_ID, StorySendMode } from '../types/Stories.std.ts';
 import { findAndDeleteOnboardingStoryIfExists } from '../util/findAndDeleteOnboardingStoryIfExists.preload.ts';
 import { downloadOnboardingStory } from '../util/downloadOnboardingStory.preload.ts';
@@ -87,7 +83,7 @@ import {
 } from '../util/callLinksRingrtc.node.ts';
 import { fromAdminKeyBytes, toAdminKeyBytes } from '../util/callLinks.std.ts';
 import { isOlderThan } from '../util/timestamp.std.ts';
-import { getMessageQueueTime } from '../util/getMessageQueueTime.dom.ts';
+import { getMessageQueueTime } from '../util/getMessageQueueTime.std.ts';
 import { callLinkRefreshJobQueue } from '../jobs/callLinkRefreshJobQueue.preload.ts';
 import {
   generateBackupsSubscriberData,
@@ -102,13 +98,12 @@ import {
   fromAciUuidBytesOrString,
   fromPniUuidBytesOrUntaggedString,
 } from '../util/ServiceId.node.ts';
-import { isProtoBinaryEncodingEnabled } from '../util/isProtoBinaryEncodingEnabled.dom.ts';
 import {
   getLinkPreviewSetting,
   getReadReceiptSetting,
   getSealedSenderIndicatorSetting,
   getTypingIndicatorSetting,
-} from '../util/Settings.preload.ts';
+} from '../util/Settings.dom.ts';
 import { MessageRequestResponseSource } from '../types/MessageRequestResponseEvent.std.ts';
 import type { ChatFolder, ChatFolderId } from '../types/ChatFolder.std.ts';
 import {
@@ -119,7 +114,7 @@ import {
   deriveGroupID,
   deriveGroupSecretParams,
 } from '../util/zkgroup.node.ts';
-import { chatFolderCleanupService } from './expiring/chatFolderCleanupService.preload.ts';
+import { chatFolderCleanupService } from './expiring/chatFolderCleanupService.dom.ts';
 import { signalProtocolStore } from '../SignalProtocolStore.preload.ts';
 import type {
   NotificationProfileOverride,
@@ -135,7 +130,7 @@ import {
   generateNotificationProfileId,
   normalizeNotificationProfileId,
 } from '../types/NotificationProfile-node.node.ts';
-import { itemStorage } from '../textsecure/Storage.preload.ts';
+import { itemStorage } from '../textsecure/Storage.dom.ts';
 import { onHasStoriesDisabledChange } from '../textsecure/WebAPI.preload.ts';
 import { keyTransparency } from './keyTransparency.preload.ts';
 import { toNumber } from '../util/toNumber.std.ts';
@@ -143,8 +138,8 @@ import { isKnownProtoEnumMember } from '../util/isKnownProtoEnumMember.std.ts';
 import { Emoji } from '../axo/emoji.std.ts';
 import { getOurAddress } from '../util/sendToGroup.preload.ts';
 import { QualifiedAddress } from '../types/QualifiedAddress.std.ts';
-import { callLinkCleanupService } from './expiring/callLinkCleanupService.preload.ts';
-import { defunctCallLinkCleanupService } from './expiring/defunctCallLinkCleanupService.preload.ts';
+import { callLinkCleanupService } from './expiring/callLinkCleanupService.dom.ts';
+import { defunctCallLinkCleanupService } from './expiring/defunctCallLinkCleanupService.dom.ts';
 import {
   installFavoriteSticker,
   uninstallFavoriteSticker,
@@ -352,12 +347,24 @@ export async function toContactRecord(
 
   const profileKey = conversation.get('profileKey');
   const serviceId = aci ?? pni;
-  const verified = conversation.get('verified');
   const nicknameGivenName = conversation.get('nicknameGivenName');
   const nicknameFamilyName = conversation.get('nicknameFamilyName');
   const sharedGivenName = conversation.get('sharedGivenName');
   const sharedFamilyName = conversation.get('sharedFamilyName');
   const hideStory = conversation.get('hideStory');
+
+  let identityKey: Uint8Array<ArrayBuffer> | null = null;
+  let identityState: Proto.ContactRecord.IdentityState | null = null;
+  if (serviceId != null) {
+    const identityRecord =
+      await signalProtocolStore.getOrMigrateIdentityRecord(serviceId);
+    if (identityRecord != null) {
+      identityKey = identityRecord.publicKey;
+      if (identityRecord.verified) {
+        identityState = toRecordVerified(identityRecord.verified);
+      }
+    }
+  }
 
   const blockedServiceId = serviceId
     ? itemStorage.blocked.getBlockedServiceIds().get(serviceId)
@@ -368,24 +375,16 @@ export async function toContactRecord(
 
   return {
     e164: e164 ?? null,
-    aciBinary:
-      isProtoBinaryEncodingEnabled() && aci
-        ? toAciObject(aci).getRawUuidBytes()
-        : null,
-    aci: !isProtoBinaryEncodingEnabled() && aci ? aci : null,
-    pniBinary:
-      isProtoBinaryEncodingEnabled() && pni
-        ? toPniObject(pni).getRawUuidBytes()
-        : null,
-    pni: !isProtoBinaryEncodingEnabled() && pni ? toUntaggedPni(pni) : null,
+    aciBinary: aci ? toAciObject(aci).getRawUuidBytes() : null,
+    aci: null,
+    pniBinary: pni ? toPniObject(pni).getRawUuidBytes() : null,
+    pni: null,
     username:
       username && canHaveUsername(conversation.attributes, ourID)
         ? username
         : null,
-    identityKey: serviceId
-      ? ((await signalProtocolStore.loadIdentityKey(serviceId)) ?? null)
-      : null,
-    identityState: verified ? toRecordVerified(verified) : null,
+    identityKey,
+    identityState,
     pniSignatureVerified: conversation.get('pniSignatureVerified') ?? false,
     profileKey: profileKey ? Bytes.fromBase64(profileKey) : null,
     givenName: conversation.get('profileName') || null,
@@ -512,18 +511,11 @@ export function toAccountRecord({
         return {
           identifier: {
             contact: {
-              ...(isProtoBinaryEncodingEnabled()
-                ? {
-                    serviceIdBinary:
-                      serviceId == null
-                        ? null
-                        : toServiceIdObject(serviceId).getServiceIdBinary(),
-                    serviceId: null,
-                  }
-                : {
-                    serviceId: serviceId ?? null,
-                    serviceIdBinary: null,
-                  }),
+              serviceIdBinary:
+                serviceId == null
+                  ? null
+                  : toServiceIdObject(serviceId).getServiceIdBinary(),
+              serviceId: null,
               e164: pinnedConversation.get('e164') ?? null,
             },
           },
@@ -820,14 +812,10 @@ export function toStoryDistributionListRecord(
     ),
     allowsReplies: storyDistributionList.allowsReplies,
     isBlockList: storyDistributionList.isBlockList,
-    recipientServiceIdsBinary: isProtoBinaryEncodingEnabled()
-      ? storyDistributionList.members.map(serviceId => {
-          return toServiceIdObject(serviceId).getServiceIdBinary();
-        })
-      : null,
-    recipientServiceIds: isProtoBinaryEncodingEnabled()
-      ? null
-      : storyDistributionList.members,
+    recipientServiceIdsBinary: storyDistributionList.members.map(serviceId => {
+      return toServiceIdObject(serviceId).getServiceIdBinary();
+    }),
+    recipientServiceIds: null,
 
     $unknown: fromStorageUnknownFields(
       storyDistributionList.storageUnknownFields
@@ -1603,8 +1591,8 @@ export async function mergeContactRecord(
   }
 
   // Release notes chat state is synced via AccountRecord, not ContactRecord
-  if (isSignalServiceId(serviceId)) {
-    return { shouldDrop: true, details: ['signal release notes aci'] };
+  if (isReservedServiceId(serviceId)) {
+    return { shouldDrop: true, details: ['reserved aci'] };
   }
 
   const { conversation } = window.ConversationController.maybeMergeContacts({
@@ -1640,7 +1628,8 @@ export async function mergeContactRecord(
     };
   }
 
-  await conversation.updateUsername(dropNull(contactRecord.username || null), {
+  const remoteUsername = dropNull(contactRecord.username || null);
+  await conversation.updateUsername(remoteUsername, {
     shouldSave: false,
     fromStorageService: true,
   });
@@ -1784,6 +1773,18 @@ export async function mergeContactRecord(
     }
   } else if (haveRemoteKey && haveLocalKey && !keysMatch && aci) {
     needsProfileFetch = true;
+    needsStorageServiceSync = true;
+  }
+
+  // A new name drops the username, which the remote record still has
+  if (
+    remoteUsername != null &&
+    !canHaveUsername(
+      conversation.attributes,
+      window.ConversationController.getOurConversationId()
+    )
+  ) {
+    details.push('dropping username');
     needsStorageServiceSync = true;
   }
 
@@ -2193,7 +2194,7 @@ export async function mergeAccountRecord(
     );
     await itemStorage.put('unreadCountBadgeType', unreadCountBadgeType);
     if (previousUnreadCountBadgeType !== unreadCountBadgeType) {
-      window.Whisper.events.emit('updateUnreadCount');
+      window.ConversationController.queueUnreadCountUpdate();
     }
   }
   await itemStorage.put('hasSetMyStoriesPrivacy', hasSetMyStoriesPrivacy);
@@ -2227,7 +2228,7 @@ export async function mergeAccountRecord(
       countMutedConversations
     );
     if (previous !== countMutedConversations) {
-      window.Whisper.events.emit('updateUnreadCount');
+      window.ConversationController.queueUnreadCountUpdate();
     }
   }
   await itemStorage.put(

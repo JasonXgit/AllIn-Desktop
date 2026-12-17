@@ -1,7 +1,6 @@
 // Copyright 2018 Signal Messenger, LLC
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { ipcRenderer } from 'electron';
 import lodash from 'lodash';
 import {
   join,
@@ -20,8 +19,9 @@ import { v4 as getGuid } from 'uuid';
 
 import { isPathInside } from '../../util/isPathInside.node.ts';
 import { writeWindowsZoneIdentifier } from '../../util/windowsZoneIdentifier.node.ts';
-import OS from '../../util/os/osMain.node.ts';
+import OS from '../../util/os/osPreload.dom.ts';
 import { getRelativePath, createName } from '../../util/attachmentPath.node.ts';
+import { replaceLeadingDotsInFileName } from '../../util/replaceLeadingDotsInFileName.std.ts';
 import { toHex } from '../../Bytes.std.ts';
 import { getRandomBytes } from '../../Crypto.node.ts';
 import { createLogger } from '../../logging/log.std.ts';
@@ -148,7 +148,6 @@ const createWriterForExisting = (
       throw new TypeError("'data' must be a Uint8Array");
     }
 
-    const buffer = Buffer.from(bytes);
     const absolutePath = join(root, relativePath);
     const normalized = normalize(absolutePath);
     if (!isPathInside(normalized, root)) {
@@ -156,7 +155,7 @@ const createWriterForExisting = (
     }
 
     await fse.ensureFile(normalized);
-    await fse.writeFile(normalized, buffer);
+    await fse.writeFile(normalized, bytes);
     return relativePath;
   };
 };
@@ -171,41 +170,6 @@ export const createAbsolutePathGetter =
     }
     return normalized;
   };
-
-export const createDoesExist = (
-  root: string
-): ((relativePath: string) => Promise<boolean>) => {
-  if (!isString(root)) {
-    throw new TypeError("'root' must be a path");
-  }
-
-  return async (relativePath: string): Promise<boolean> => {
-    if (!isString(relativePath)) {
-      throw new TypeError("'relativePath' must be a string");
-    }
-
-    const absolutePath = join(root, relativePath);
-    const normalized = normalize(absolutePath);
-    if (!isPathInside(normalized, root)) {
-      throw new Error('Invalid relative path');
-    }
-    try {
-      await fse.access(normalized, fse.constants.F_OK);
-      return true;
-    } catch (error) {
-      return false;
-    }
-  };
-};
-
-const showSaveDialog = (
-  defaultPath: string
-): Promise<{
-  canceled: boolean;
-  filePath?: string;
-}> => {
-  return ipcRenderer.invoke('show-save-dialog', { defaultPath });
-};
 
 async function writeWithAttributes(
   target: string,
@@ -277,7 +241,8 @@ export const saveAttachmentToDisk = async ({
     data.type === 'bytes' ? Readable.from(data.bytes) : data.stream;
 
   if (!baseDir) {
-    const { canceled, filePath: dialogFilePath } = await showSaveDialog(name);
+    const { canceled, filePath: dialogFilePath } =
+      await window.IPC.showSaveDialog(name);
     if (canceled) {
       return null;
     }
@@ -312,7 +277,11 @@ export const getUnusedFilename = ({
   filename: string;
   baseDir?: string;
 }): string => {
-  const { ext, name: mainFilename, base } = pathParse(filename);
+  let visibleFilename = filename;
+  if (baseDir != null) {
+    visibleFilename = replaceLeadingDotsInFileName(pathParse(filename).base);
+  }
+  const { ext, name: mainFilename, base } = pathParse(visibleFilename);
 
   if (baseDir == null || !existsSync(join(baseDir, base))) {
     return base;

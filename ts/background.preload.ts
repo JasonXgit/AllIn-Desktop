@@ -8,7 +8,7 @@ import pMap from 'p-map';
 import { v7 as generateUuid } from 'uuid';
 import { resetLocalTimeZone as intlDateResetLocalTimeZone } from '@internationalized/date';
 
-import * as Registration from './util/registration.preload.ts';
+import * as Registration from './util/registration.dom.ts';
 import MessageReceiver from './textsecure/MessageReceiver.preload.ts';
 import { signalProtocolStore } from './SignalProtocolStore.preload.ts';
 import type {
@@ -24,9 +24,8 @@ import {
 } from './textsecure/TaskWithTimeout.std.ts';
 import type { MessageAttributesType } from './model-types.std.ts';
 import * as Bytes from './Bytes.std.ts';
-import * as Timers from './Timers.preload.ts';
 import * as indexedDb from './indexeddb.dom.ts';
-import { ToastType } from './types/Toast.dom.tsx';
+import { ToastType } from './types/Toast.std.ts';
 import type { MenuOptionsType } from './types/menu.std.ts';
 import { SocketStatus } from './types/SocketStatus.std.ts';
 import { ThemeType } from './types/Util.std.ts';
@@ -41,11 +40,11 @@ import { isProduction, isBeta } from './util/version.std.ts';
 import { filter } from './util/iterables.std.ts';
 import { isNotNil } from './util/isNotNil.std.ts';
 import { isAdminDeleteReceiveEnabled } from './util/isAdminDeleteEnabled.dom.ts';
-import { areRemoteBackupsTurnedOn } from './util/isBackupEnabled.preload.ts';
+import { areRemoteBackupsTurnedOn } from './util/isBackupEnabled.dom.ts';
 import { lightSessionResetQueue } from './util/lightSessionResetQueue.std.ts';
 import { trackHeapSize } from './util/oomNotifier.node.ts';
 import { setAppLoadingScreenMessage } from './setAppLoadingScreenMessage.dom.ts';
-import { IdleDetector } from './IdleDetector.preload.ts';
+import { IdleDetector } from './IdleDetector.dom.ts';
 import { challengeHandler } from './services/challengeHandler.preload.ts';
 import {
   initialize as initializeExpiringMessageService,
@@ -55,26 +54,26 @@ import { keyTransparency } from './services/keyTransparency.preload.ts';
 import {
   initialize as initializeNotificationProfilesService,
   fastUpdate as updateNotificationProfileService,
-} from './services/notificationProfilesService.preload.ts';
-import { initialize as initializeUnreadReminderService } from './services/unreadReminders.preload.ts';
+} from './services/notificationProfilesService.dom.ts';
+import { initialize as initializeUnreadReminderService } from './services/unreadReminders.dom.ts';
 import { tapToViewMessagesDeletionService } from './services/tapToViewMessagesDeletionService.preload.ts';
 import { senderCertificateService } from './services/senderCertificate.preload.ts';
 import {
   GROUP_CREDENTIALS_KEY,
   initializeGroupCredentialFetcher,
 } from './services/groupCredentialFetcher.preload.ts';
-import { initializeNetworkObserver } from './services/networkObserver.preload.ts';
+import { initializeNetworkObserver } from './services/networkObserver.node.ts';
 import * as StorageService from './services/storage.preload.ts';
 import { usernameIntegrity } from './services/usernameIntegrity.preload.ts';
 import { updateIdentityKey } from './services/profiles.preload.ts';
-import { initializeUpdateListener } from './services/updateListener.preload.ts';
+import { initializeUpdateListener } from './services/updateListener.dom.ts';
 import { RoutineProfileRefresher } from './routineProfileRefresh.preload.ts';
 import { isOlderThan } from './util/timestamp.std.ts';
 import { safeParsePartial } from './util/schemas.std.ts';
 import { PollVoteSchema, PollTerminateSchema } from './types/Polls.dom.ts';
 import type { ConversationModel } from './models/conversations.preload.ts';
 import { isIncoming } from './messages/helpers.std.ts';
-import { getAuthor } from './messages/sources.preload.ts';
+import { getAuthor } from './messages/sources.dom.ts';
 import {
   migrateAllMessages,
   migrateBatchOfMessages,
@@ -88,17 +87,21 @@ import {
   initializeAllJobQueues,
   shutdownAllJobQueues,
 } from './jobs/initializeAllJobQueues.preload.ts';
-import { removeStorageKeyJobQueue } from './jobs/removeStorageKeyJobQueue.preload.ts';
+import { removeStorageKeyJobQueue } from './jobs/removeStorageKeyJobQueue.dom.ts';
 import { conversationJobQueue } from './jobs/conversationJobQueue.preload.ts';
 import { handleAttachmentBackfillRequest } from './jobs/attachmentBackfillResponseJobQueue.preload.ts';
 import { ourProfileKeyService } from './services/ourProfileKey.std.ts';
-import { notificationService } from './services/notifications.preload.ts';
-import { areWeASubscriberService } from './services/areWeASubscriber.dom.ts';
+import { notificationService } from './services/notifications.dom.ts';
+import { areWeASubscriberService } from './services/areWeASubscriber.std.ts';
 import {
   onContactSync,
   setIsInitialContactSync,
+  waitForContactSyncComplete,
 } from './services/contactSync.preload.ts';
-import { startTimeTravelDetector } from './util/startTimeTravelDetector.std.ts';
+import {
+  onTimeTravel,
+  startTimeTravelDetector,
+} from './util/startTimeTravelDetector.std.ts';
 import { startTimeZoneChangeDetector } from './util/startTimeZoneChangeDetector.std.ts';
 import { clearDateTimeFormatterCache } from './util/formatTimestamp.dom.ts';
 import { LatestQueue } from './util/LatestQueue.std.ts';
@@ -150,8 +153,16 @@ import {
   isOnline,
   logout,
   onExpiration,
+  onFirstEnvelope,
+  onManualConnect,
+  onMightBeUnlinked,
   onNavigatorOffline,
   onNavigatorOnline,
+  onOffline as onWebAPIOffline,
+  onOnline as onWebAPIOnline,
+  onRemoteBuildExpiration,
+  onSocketStatusChange,
+  onUnlinkRequested,
   reconnect as reconnectWebAPI,
   registerRequestHandler,
   reportMessage,
@@ -159,6 +170,10 @@ import {
   getHasClockSkew,
 } from './textsecure/WebAPI.preload.ts';
 import { accountManager } from './textsecure/AccountManager.preload.ts';
+import {
+  notifyUserChanged,
+  onUserChanged,
+} from './textsecure/storage/User.std.ts';
 import * as KeyChangeListener from './textsecure/KeyChangeListener.dom.ts';
 import { UpdateKeysListener } from './textsecure/UpdateKeysListener.preload.ts';
 import { isGroup, isMe } from './util/whatTypeOfConversation.dom.ts';
@@ -228,11 +243,11 @@ import {
   flushMessageCounter,
   incrementMessageCounter,
   initializeMessageCounter,
-} from './util/incrementMessageCounter.preload.ts';
+} from './util/incrementMessageCounter.dom.ts';
 import { generateMessageId } from './util/generateMessageId.node.ts';
 import { retryPlaceholders } from './services/retryPlaceholders.std.ts';
 import { setBatchingStrategy } from './util/messageBatcher.preload.ts';
-import { parseRemoteClientExpiration } from './util/parseRemoteClientExpiration.dom.ts';
+import { parseRemoteClientExpiration } from './util/parseRemoteClientExpiration.std.ts';
 import { addGlobalKeyboardShortcuts } from './services/addGlobalKeyboardShortcuts.preload.ts';
 import { createEventHandler } from './quill/signal-clipboard/util.dom.ts';
 import { onCallLogEventSync } from './util/onCallLogEventSync.preload.ts';
@@ -246,9 +261,9 @@ import type { ViewSyncTaskType } from './messageModifiers/ViewSyncs.preload.ts';
 import type { ReceiptSyncTaskType } from './messageModifiers/MessageReceipts.preload.ts';
 import type { ReadSyncTaskType } from './messageModifiers/ReadSyncs.preload.ts';
 import { AttachmentBackupManager } from './jobs/AttachmentBackupManager.preload.ts';
-import { getConversationIdForLogging } from './util/idForLogging.preload.ts';
+import { getConversationIdForLogging } from './util/idForLogging.dom.ts';
 import { encryptConversationAttachments } from './util/encryptConversationAttachments.preload.ts';
-import { DataReader, DataWriter } from './sql/Client.preload.ts';
+import { DataReader, DataWriter } from './sql/Client.dom.ts';
 import {
   restoreRemoteConfigFromStorage,
   isEnabled as isRemoteConfigValueEnabled,
@@ -256,27 +271,26 @@ import {
   onChange as onRemoteConfigChange,
   maybeRefreshRemoteConfig,
   forceRefreshRemoteConfig,
-} from './RemoteConfig.dom.ts';
+} from './RemoteConfig.std.ts';
 import {
   getParametersForRedux,
   loadAll,
 } from './services/allLoaders.preload.ts';
 import { checkFirstEnvelope } from './util/checkFirstEnvelope.dom.ts';
 import { BLOCKED_UUIDS_ID } from './textsecure/storage/Blocked.std.ts';
-import { isSignalServiceId } from './types/SignalConversation.std.ts';
+import { isSignalServiceId } from './types/ReservedConversations.std.ts';
 import { ReleaseNoteAndMegaphoneFetcher } from './services/releaseNoteAndMegaphoneFetcher.preload.ts';
 import { initMegaphoneCheckService } from './services/megaphone.preload.ts';
-import { BuildExpirationService } from './services/buildExpiration.preload.ts';
+import { BuildExpirationService } from './services/buildExpiration.dom.ts';
 import {
   maybeQueueDeviceInfoFetch,
   onDeviceNameChangeSync,
 } from './util/onDeviceNameChangeSync.preload.ts';
 import { postSaveUpdates } from './util/cleanup.preload.ts';
 import { handleDataMessage } from './messages/handleDataMessage.preload.ts';
-import { MessageModel } from './models/messages.preload.ts';
-import { waitForEvent } from './shims/events.dom.ts';
+import { MessageModel } from './models/messages.dom.ts';
 import { sendSyncRequests } from './textsecure/syncRequests.preload.ts';
-import { handleServerAlerts } from './util/handleServerAlerts.preload.ts';
+import { handleServerAlerts } from './util/handleServerAlerts.dom.ts';
 import { NavTab, SettingsPage, ProfileEditorPage } from './types/Nav.std.ts';
 import { initialize as initializeDonationService } from './services/donations.preload.ts';
 import { MessageRequestResponseSource } from './types/MessageRequestResponseEvent.std.ts';
@@ -285,15 +299,15 @@ import {
   PRIVATE,
   GROUP,
   MESSAGE_VERSION_WITH_NORMALIZED_ATTACHMENTS,
-} from './types/Message2.preload.ts';
+} from './types/Message2.dom.ts';
 import { JobCancelReason } from './jobs/types.std.ts';
-import { itemStorage } from './textsecure/Storage.preload.ts';
+import { itemStorage } from './textsecure/Storage.dom.ts';
 import { initMessageCleanup } from './services/messageStateCleanup.dom.ts';
 import { MessageCache } from './services/MessageCache.preload.ts';
 import { saveAndNotify } from './messages/saveAndNotify.preload.ts';
 import { getBackupKeyHash } from './services/backups/crypto.preload.ts';
 import { Emoji } from './axo/emoji.std.ts';
-import { isTrustedContact } from './util/isConversationAccepted.preload.ts';
+import { isTrustedContact } from './util/isConversationAccepted.dom.ts';
 import { registrationJobQueue } from './jobs/registrationJobQueue.preload.ts';
 import {
   isStandaloneEnabled,
@@ -301,7 +315,7 @@ import {
 } from './types/StandaloneRegistration.std.ts';
 import { PhoneNumberDiscoverability } from './util/phoneNumberDiscoverability.std.ts';
 import { getProfileData } from './state/ducks/standaloneInstaller.preload.ts';
-import { pinReminderService } from './services/pinReminder.preload.ts';
+import { pinReminderService } from './services/pinReminder.dom.ts';
 import { updateCapabilities } from './util/updateCapabilities.preload.ts';
 import { onContactSyncRequest } from './util/syncRequests/onContactSyncRequest.preload.ts';
 import { onConfigurationRequest } from './util/syncRequests/onConfigurationRequest.preload.ts';
@@ -446,8 +460,7 @@ async function startApp(): Promise<void> {
   );
 
   KeyChangeListener.init(signalProtocolStore);
-  signalProtocolStore.on(
-    'lowKeys',
+  signalProtocolStore.onLowKeys(
     throttle(
       async () => {
         await accountManager.maybeUpdateKeys(ServiceIdKind.ACI);
@@ -458,13 +471,13 @@ async function startApp(): Promise<void> {
     )
   );
 
-  signalProtocolStore.on('removeAllData', () => {
+  signalProtocolStore.onRemoveAllData(() => {
     window.reduxActions.stories.removeAllStories();
     window.reduxActions.chatColors.resetCustomChatColors();
     window.reduxActions.account.resetAccount();
   });
 
-  signalProtocolStore.on('nullMessage', ({ conversationId, idForTracking }) => {
+  signalProtocolStore.onNullMessage(({ conversationId, idForTracking }) => {
     drop(
       conversationJobQueue.add({
         type: 'NullMessage',
@@ -489,7 +502,7 @@ async function startApp(): Promise<void> {
   });
 
   accountManager.addEventListener('endRegistration', () => {
-    window.Whisper.events.emit('userChanged', false);
+    notifyUserChanged(false);
 
     drop(itemStorage.put('postRegistrationSyncsStatus', 'incomplete'));
     registrationCompleted?.resolve();
@@ -572,7 +585,7 @@ async function startApp(): Promise<void> {
     MessageCache.install();
     initMessageCleanup();
 
-    window.Whisper.events.on('firstEnvelope', checkFirstEnvelope);
+    onFirstEnvelope(checkFirstEnvelope);
 
     const buildExpirationService = new BuildExpirationService();
 
@@ -584,11 +597,11 @@ async function startApp(): Promise<void> {
       })
     );
 
-    buildExpirationService.on('expired', () => {
+    buildExpirationService.onExpired(() => {
       drop(onExpiration('build'));
     });
 
-    window.Whisper.events.on('challengeResponse', response => {
+    window.IPC.onChallengeResponse(response => {
       challengeHandler.onResponse(response);
     });
 
@@ -780,14 +793,15 @@ async function startApp(): Promise<void> {
     senderCertificateService.initialize({
       server: {
         isOnline,
+        onOnline: onWebAPIOnline,
         getSenderCertificate,
       },
-      events: window.Whisper.events,
       storage: itemStorage,
     });
 
     areWeASubscriberService.update(itemStorage, {
       isOnline,
+      onOnline: onWebAPIOnline,
       getHasSubscription,
     });
 
@@ -1138,7 +1152,7 @@ async function startApp(): Promise<void> {
     log.info(
       `Starting background data migration. Target version: ${CURRENT_SCHEMA_VERSION}`
     );
-    idleDetector.on('idle', async () => {
+    idleDetector.onIdle(async () => {
       const NUM_MESSAGES_PER_BATCH = 250;
       const BATCH_DELAY = durations.SECOND / 4;
 
@@ -1255,7 +1269,7 @@ async function startApp(): Promise<void> {
       await window.ConversationController.load();
 
       await Promise.all([
-        window.ConversationController.getOrCreateSignalConversation(),
+        window.ConversationController.ensureReservedConversations(),
         signalProtocolStore.hydrateCaches(),
         loadAll(),
       ]);
@@ -1278,7 +1292,12 @@ async function startApp(): Promise<void> {
       );
       initializeNetworkObserver(
         window.reduxActions.network,
-        () => window.getSocketStatus().authenticated.status
+        () => window.getSocketStatus().authenticated.status,
+        {
+          onOnline: onWebAPIOnline,
+          onOffline: onWebAPIOffline,
+          onSocketStatusChange,
+        }
       );
       initializeUpdateListener(window.reduxActions.updates);
       calling.initialize(
@@ -1304,7 +1323,7 @@ async function startApp(): Promise<void> {
   // end of storage.onready() callback
 
   log.info('Storage fetch');
-  drop(itemStorage.fetch());
+  drop(itemStorage.fetch({ DataReader, DataWriter }));
 
   function pauseProcessing(reason: string) {
     strictAssert(
@@ -1320,7 +1339,7 @@ async function startApp(): Promise<void> {
   function setupAppState() {
     initializeRedux(getParametersForRedux());
 
-    window.Whisper.events.on('userChanged', (reconnect = false) => {
+    onUserChanged(reconnect => {
       const newDeviceId = itemStorage.user.getDeviceId();
       const newNumber = itemStorage.user.getOptionalNumber();
       const newACI = itemStorage.user.getAci();
@@ -1349,23 +1368,23 @@ async function startApp(): Promise<void> {
       drop(keyTransparency.onKnownIdentifierChange('e164'));
     });
 
-    window.Whisper.events.on('setMenuOptions', (options: MenuOptionsType) => {
+    window.IPC.onSetMenuOptions((options: MenuOptionsType) => {
       window.reduxActions.user.userChanged({ menuOptions: options });
     });
 
     addGlobalKeyboardShortcuts();
   }
 
-  window.Whisper.events.on('setupAsNewDevice', () => {
+  window.IPC.onSetupAsNewDevice(() => {
     window.IPC.readyForUpdates();
     window.reduxActions.installer.startInstaller();
   });
 
-  window.Whisper.events.on('setupAsStandalone', () => {
+  window.IPC.onSetupAsStandalone(() => {
     window.reduxActions.app.openStandalone();
   });
 
-  window.Whisper.events.on('openSettingsTab', async () => {
+  window.IPC.onOpenSettingsTab(async () => {
     window.reduxActions.nav.changeLocation({
       tab: NavTab.Settings,
       details: {
@@ -1375,24 +1394,24 @@ async function startApp(): Promise<void> {
     });
   });
 
-  window.Whisper.events.on('stageLocalBackupForImport', () => {
+  window.IPC.onStageLocalBackupForImport(() => {
     drop(backupsService._internalStageLocalBackupForImport());
   });
 
-  window.Whisper.events.on('powerMonitorSuspend', () => {
+  window.IPC.onPowerMonitorSuspend(() => {
     log.info('powerMonitor: suspend');
     cancelInflightRequests(JobCancelReason.PowerMonitorSuspend);
     suspendTasksWithTimeout();
   });
 
-  window.Whisper.events.on('powerMonitorResume', () => {
+  window.IPC.onPowerMonitorResume(() => {
     log.info('powerMonitor: resume');
     checkSockets();
     cancelInflightRequests(JobCancelReason.PowerMonitorResume);
     resumeTasksWithTimeout();
   });
 
-  window.Whisper.events.on('powerMonitorLockScreen', () => {
+  window.IPC.onPowerMonitorLockScreen(() => {
     window.reduxActions.calling.hangUpActiveCall('powerMonitorLockScreen');
   });
 
@@ -1414,17 +1433,17 @@ async function startApp(): Promise<void> {
     1000
   );
 
-  window.Whisper.events.on('mightBeUnlinked', () => {
+  onMightBeUnlinked(() => {
     if (Registration.everDone()) {
       throttledEnqueueReconnectToWebSocket();
     }
   });
 
-  window.Whisper.events.on('unlinkAndDisconnect', () => {
+  onUnlinkRequested(() => {
     drop(unlinkAndDisconnect());
   });
 
-  window.Whisper.events.on('httpResponse499', () => {
+  onRemoteBuildExpiration(() => {
     if (remotelyExpired) {
       return;
     }
@@ -1453,6 +1472,7 @@ async function startApp(): Promise<void> {
     initializeAllJobQueues({
       server: {
         isOnline,
+        onOnline: onWebAPIOnline,
         reportMessage,
       },
     });
@@ -1535,16 +1555,16 @@ async function startApp(): Promise<void> {
       await ourProfileKeyService.set(convoProfileKey);
     }
 
-    const signalItem = blockedAcis.find(item =>
+    const reservedItem = blockedAcis.find(item =>
       isSignalServiceId(item.serviceId)
     );
-    if (signalItem) {
+    if (reservedItem) {
       log.warn(
         'Release notes chat block migration: found in blocked list. Moving.'
       );
       await itemStorage.blocked.setReleaseNotesChatBlocked(
         true,
-        signalItem.blockedAt
+        reservedItem.blockedAt
       );
       await itemStorage.put(
         BLOCKED_UUIDS_ID,
@@ -1632,9 +1652,7 @@ async function startApp(): Promise<void> {
     window.IPC.setAutoHideMenuBar(hideMenuBar);
     window.IPC.setMenuBarVisibility(!hideMenuBar);
 
-    startTimeTravelDetector(() => {
-      window.Whisper.events.emit('timetravel');
-    });
+    startTimeTravelDetector();
 
     startTimeZoneChangeDetector(() => {
       log.info('time zone changed');
@@ -1646,7 +1664,7 @@ async function startApp(): Promise<void> {
     updateExpiringMessagesService();
     updateNotificationProfileService();
     tapToViewMessagesDeletionService.update();
-    window.Whisper.events.on('timetravel', () => {
+    onTimeTravel(() => {
       updateExpiringMessagesService();
       updateNotificationProfileService();
       tapToViewMessagesDeletionService.update();
@@ -1760,6 +1778,8 @@ async function startApp(): Promise<void> {
         await maybeRefreshRemoteConfig({
           getConfig,
           storage: itemStorage,
+          ourVersion: window.getVersion(),
+          showToast: window.reduxActions.toast.showToast,
         });
       } catch (error) {
         if (error instanceof HTTPError) {
@@ -1781,7 +1801,10 @@ async function startApp(): Promise<void> {
       if (value == null) {
         return;
       }
-      const remoteBuildExpirationTimestamp = parseRemoteClientExpiration(value);
+      const remoteBuildExpirationTimestamp = parseRemoteClientExpiration({
+        ourVersion: window.getVersion(),
+        remoteExpirationValue: value,
+      });
       if (remoteBuildExpirationTimestamp) {
         drop(
           itemStorage.put(
@@ -1806,7 +1829,7 @@ async function startApp(): Promise<void> {
       drop(afterAuthSocketConnect());
     };
 
-    window.Whisper.events.on('online', onOnline);
+    onWebAPIOnline(onOnline);
 
     const onOffline = () => {
       const { hasInitialLoadCompleted, appView } =
@@ -1850,7 +1873,7 @@ async function startApp(): Promise<void> {
         }
       }
     };
-    window.Whisper.events.on('offline', onOffline);
+    onWebAPIOffline(onOffline);
 
     // Because these events may have already fired, we manually call their handlers.
     // isOnline() will return undefined if neither of these events have been emitted.
@@ -1909,7 +1932,12 @@ async function startApp(): Promise<void> {
       if (isFirstAuthSocketConnect) {
         try {
           await forceRefreshRemoteConfig(
-            { getConfig, storage: itemStorage },
+            {
+              getConfig,
+              storage: itemStorage,
+              ourVersion: window.getVersion(),
+              showToast: window.reduxActions.toast.showToast,
+            },
             'afterAuthSocketConnect/firstConnect'
           );
         } catch (error) {
@@ -1935,7 +1963,7 @@ async function startApp(): Promise<void> {
         log.info(`${logId}: postRegistrationSyncs not complete, sending sync`);
 
         setIsInitialContactSync(true);
-        contactSyncComplete = waitForEvent('contactSync:complete');
+        contactSyncComplete = waitForContactSyncComplete();
 
         drop(sendSyncRequests());
         hasSentSyncRequests = true;
@@ -1964,8 +1992,10 @@ async function startApp(): Promise<void> {
       ) {
         log.info(`${logId}: triggering storage service sync`);
 
-        storageServiceSyncComplete = waitForEvent(
-          'storageService:syncComplete'
+        storageServiceSyncComplete = runTaskWithTimeout(
+          StorageService.waitForStorageServiceSyncComplete,
+          'waitForStorageServiceSyncComplete',
+          'short-lived'
         );
         enableStorageService({
           andSync: 'afterFirstAuthSocketConnect',
@@ -2155,7 +2185,7 @@ async function startApp(): Promise<void> {
   window.addEventListener('online', onNavigatorOnline);
   window.addEventListener('offline', onNavigatorOffline);
 
-  window.Whisper.events.on('socketStatusChange', () => {
+  onSocketStatusChange(() => {
     if (window.getSocketStatus().authenticated.status === SocketStatus.OPEN) {
       pauseQueuesAndNotificationsOnSocketConnect();
     }
@@ -2225,7 +2255,7 @@ async function startApp(): Promise<void> {
         messageReceiver?.removeEventListener('envelopeQueued', onResetTimer);
 
         if (timeout !== undefined) {
-          Timers.clearTimeout(timeout);
+          clearTimeout(timeout);
           timeout = undefined;
         }
       };
@@ -2235,7 +2265,7 @@ async function startApp(): Promise<void> {
         cleanup();
         reject(new Error(`${logId}: Empty queue never fired`));
       };
-      let timeout: Timers.Timeout | undefined = Timers.setTimeout(
+      let timeout: NodeJS.Timeout | undefined = setTimeout(
         onTimeout,
         durations.MINUTE
       );
@@ -2248,9 +2278,9 @@ async function startApp(): Promise<void> {
 
       const onResetTimer = () => {
         if (timeout !== undefined) {
-          Timers.clearTimeout(timeout);
+          clearTimeout(timeout);
         }
-        timeout = Timers.setTimeout(onTimeout, durations.MINUTE);
+        timeout = setTimeout(onTimeout, durations.MINUTE);
       };
       messageReceiver.addEventListener('envelopeQueued', onResetTimer);
 
@@ -2283,7 +2313,7 @@ async function startApp(): Promise<void> {
     window.ConversationController.onEmpty();
 
     // Start listeners here, after we get through our queue.
-    UpdateKeysListener.init(window.Whisper.events, newVersion);
+    UpdateKeysListener.init(newVersion);
 
     restartQueuesAndNotificationsOnEmpty();
 
@@ -2331,7 +2361,6 @@ async function startApp(): Promise<void> {
           getReleaseNotesManifest,
           getReleaseNotesManifestHash,
         },
-        window.Whisper.events,
         newVersion
       )
     );
@@ -2340,7 +2369,7 @@ async function startApp(): Promise<void> {
     initMegaphoneCheckService();
     pinReminderService.init();
     // delay unread reminders by some arbitrary amount to avoid reminding at startup
-    Timers.setTimeout(() => initializeUnreadReminderService(), FIVE_MINUTES);
+    setTimeout(() => initializeUnreadReminderService(), FIVE_MINUTES);
 
     if (isFromMessageReceiver) {
       drop(
@@ -2377,7 +2406,7 @@ async function startApp(): Promise<void> {
     }
   }
 
-  window.Whisper.events.on('manualConnect', manualConnect);
+  onManualConnect(manualConnect);
   function manualConnect() {
     if (isSocketOnline()) {
       log.info('manualConnect: already online; not connecting again');
@@ -2816,6 +2845,7 @@ async function startApp(): Promise<void> {
         targetTimestamp: validatedVote.targetTimestamp,
         optionIndexes: validatedVote.optionIndexes,
         voteCount: validatedVote.voteCount,
+        receivedAtCounter: data.receivedAtCounter,
         receivedAtDate: data.receivedAtDate,
         timestamp,
       };
@@ -3396,6 +3426,7 @@ async function startApp(): Promise<void> {
         targetTimestamp: validatedVote.targetTimestamp,
         optionIndexes: validatedVote.optionIndexes,
         voteCount: validatedVote.voteCount,
+        receivedAtCounter: data.receivedAtCounter,
         receivedAtDate: data.receivedAtDate,
         timestamp,
       };
@@ -3597,8 +3628,6 @@ async function startApp(): Promise<void> {
   }
 
   async function unlinkAndDisconnect(): Promise<void> {
-    window.Whisper.events.emit('unauthorized');
-
     log.warn(
       'unlinkAndDisconnect: Client is no longer authorized; ' +
         'deleting local configuration'
@@ -3644,7 +3673,7 @@ async function startApp(): Promise<void> {
       await signalProtocolStore.removeAllConfiguration(weArePrimary);
 
       // Re-hydrate items from memory; removeAllConfiguration above changed database
-      await itemStorage.fetch();
+      await itemStorage.fetch({ DataReader, DataWriter });
 
       log.info('unlinkAndDisconnect: Successfully cleared local configuration');
     } catch (eraseError) {
@@ -3720,6 +3749,7 @@ async function startApp(): Promise<void> {
         log.info('onFetchLatestSync: fetching latest subscription status');
         areWeASubscriberService.update(itemStorage, {
           isOnline,
+          onOnline: onWebAPIOnline,
           getHasSubscription,
         });
         break;
@@ -3861,6 +3891,14 @@ async function startApp(): Promise<void> {
   }>): Promise<void> {
     const { receipts, envelopeId, envelopeTimestamp, confirm } = event;
     const logId = `onReadOrViewReceipt(type=${type}, envelope=${envelopeTimestamp}, envelopeId=${envelopeId})`;
+
+    if (MessageReceipts.shouldDropAllReceiptsOfType(type)) {
+      log.info(
+        `${logId}: Dropping ${receipts.length} receipts, setting is off`
+      );
+      confirm();
+      return;
+    }
 
     const syncTasks = receipts
       .map((receipt): SyncTaskType | undefined => {

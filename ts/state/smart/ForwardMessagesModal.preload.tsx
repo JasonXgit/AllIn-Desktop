@@ -21,9 +21,9 @@ import {
 import { useGlobalModalActions } from '../ducks/globalModals.preload.ts';
 import { useLinkPreviewActions } from '../ducks/linkPreviews.preload.ts';
 import { SmartCompositionTextArea } from './CompositionTextArea.preload.tsx';
-import { useToastActions } from '../ducks/toast.preload.ts';
+import { useToastActions } from '../ducks/toast.dom.ts';
 import { isDownloaded } from '../../util/Attachment.std.ts';
-import { getMessageById } from '../../messages/getMessageById.preload.ts';
+import { getMessageById } from '../../messages/getMessageById.dom.ts';
 import { strictAssert } from '../../util/assert.std.ts';
 import type {
   ForwardMessageData,

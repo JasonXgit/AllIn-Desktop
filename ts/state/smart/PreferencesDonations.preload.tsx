@@ -14,7 +14,7 @@ import { useDonationsActions } from '../ducks/donations.preload.ts';
 import type { StateType } from '../reducer.preload.ts';
 import { useConversationsActions } from '../ducks/conversations.preload.ts';
 import { generateDonationReceiptBlob } from '../../util/generateDonationReceipt.dom.ts';
-import { useToastActions } from '../ducks/toast.preload.ts';
+import { useToastActions } from '../ducks/toast.dom.ts';
 import {
   getCachedSubscriptionConfiguration,
   maybeHydrateDonationConfigCache,
@@ -33,7 +33,7 @@ import {
 import { parseBoostBadgeListFromServer } from '../../badges/parseBadgesFromServer.std.ts';
 import { createLogger } from '../../logging/log.std.ts';
 import { useBadgesActions } from '../ducks/badges.preload.ts';
-import { getNetworkIsOnline } from '../selectors/network.preload.ts';
+import { getNetworkIsOnline } from '../selectors/network.dom.ts';
 import {
   getDonationConfigCache,
   getDonationsState,
