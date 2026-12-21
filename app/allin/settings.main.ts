@@ -22,6 +22,16 @@ export type AllInSettings = {
   mediaEnabled: boolean;
   /** API keys for the media servers, encrypted with Windows' own protection (safeStorage), base64. */
   mediaKeys: Partial<Record<'movies' | 'tv' | 'music', string>>;
+  /** The server said this Google account may use Media (checked at sign-in and when Media opens). */
+  mediaAllowed: boolean;
+  /** Books asked for on this computer, newest first. */
+  bookRequests: Array<{
+    id: string;
+    title: string;
+    author: string;
+    format: string;
+    requestedAt: number;
+  }>;
 };
 
 const DEFAULTS: AllInSettings = {
@@ -31,6 +41,8 @@ const DEFAULTS: AllInSettings = {
   gvNotifiedUpTo: 0,
   mediaEnabled: false,
   mediaKeys: {},
+  mediaAllowed: false,
+  bookRequests: [],
 };
 
 let cached: AllInSettings | undefined;

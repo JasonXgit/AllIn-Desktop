@@ -742,6 +742,63 @@ $allin-green: #34a853;
   cursor: pointer;
 }
 
+.AllInMedia__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  h2 {
+    overflow: hidden;
+    margin: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+.AllInMedia__select {
+  padding: 6px 10px;
+  border: 1px solid var(--axo-color-border-primary);
+  border-radius: 18px;
+  background: var(--axo-color-fill-secondary);
+  color: var(--axo-color-label-primary);
+  font-size: 13px;
+}
+
+.AllInMedia__requestsIntro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0;
+  font-size: 12px;
+  color: var(--axo-color-label-secondary);
+}
+
+.AllInMedia__file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-bottom: 1px solid var(--axo-color-border-primary);
+}
+
+.AllInMedia__badge--req-got {
+  background: rgba($allin-green, 0.2);
+  color: $allin-green;
+}
+
+.AllInMedia__badge--req-some,
+.AllInMedia__badge--req-getting {
+  background: rgba(#f9a825, 0.2);
+  color: #f9a825;
+}
+
+.AllInMedia__badge--req-failed {
+  background: rgba(#d93025, 0.2);
+  color: #d93025;
+}
+
 .AllInMedia__keyRow {
   display: flex;
   gap: 8px;

@@ -88,7 +88,7 @@ export type FantasyStatus = Readonly<{
   enabled: boolean;
 }>;
 
-/** The Media tab's sections; Books is shown but not connected yet. */
+/** The Media tab's sections on Radarr / Sonarr / Lidarr; Books (Shelfmark) is separate. */
 export type MediaSection = 'movies' | 'tv' | 'music';
 
 /**
@@ -121,6 +121,60 @@ export type MediaStatus = Readonly<{
   enabled: boolean;
   /** Which sections have a working key. */
   signedIn: Readonly<Record<MediaSection, boolean>>;
+  /** The server allows this Google account to use Media (only a few accounts are). */
+  allowed: boolean;
+  /** Set when the signed-in account isn't allowed: what to show instead of Media. */
+  denied?: string;
+}>;
+
+/** One file a book search found (a LibGen record, through Shelfmark). */
+export type BookRelease = Readonly<{
+  sourceId: string;
+  title: string;
+  author: string;
+  format: string;
+  size: string;
+  language: string;
+  /** Shelfmark's own record, sent back when asking for it. */
+  raw: unknown;
+}>;
+
+/** A book this computer asked for (kept in allin.json; Shelfmark has no per-person history). */
+export type BookRequest = Readonly<{
+  id: string;
+  title: string;
+  author: string;
+  format: string;
+  requestedAt: number;
+}>;
+
+export type BookStatus = Readonly<{
+  state: string;
+  progress: number | undefined;
+  message: string;
+}>;
+
+/** One thing this person asked for. */
+export type RequestEntry = Readonly<{
+  key: string;
+  kind: MediaSection | 'books';
+  libraryId: number | undefined;
+  title: string;
+  year: number | undefined;
+  posterUrl: string | undefined;
+  state: 'got' | 'some' | 'getting' | 'failed';
+  statusText: string;
+  /** ISO time, for newest first. */
+  addedAt: string;
+  book: BookRequest | undefined;
+}>;
+
+/** A downloadable file; [fromBooks] = served by Shelfmark rather than the file host. */
+export type RequestFile = Readonly<{
+  name: string;
+  url: string;
+  size: string;
+  fromBooks: boolean;
 }>;
 
 /** Every call the window can make to the main process; each is an ipcMain.handle channel named `allin:<name>`. */
@@ -169,11 +223,22 @@ export type AllInApi = {
   /** The item with its library state looked up again (episode/track counts). */
   mediaDetails(item: MediaItem): Promise<MediaItem>;
   /** Adds it to the request list with the server's default settings; [search] also starts looking for it now. */
-  mediaAdd(item: MediaItem, search: boolean): Promise<MediaItem>;
+  /** [requester]: this account's phone number, so Jarvis can tell them on Signal when it's in the library. */
+  mediaAdd(item: MediaItem, search: boolean, requester?: string): Promise<MediaItem>;
   /** Starts looking for something already on the request list. */
-  mediaSearchNow(item: MediaItem): Promise<void>;
+  mediaSearchNow(item: MediaItem, requester?: string): Promise<void>;
   /** A data: URL for a poster (the window can't load pictures from other sites itself). */
   mediaImage(url: string): Promise<string | undefined>;
+  /** Books: searches LibGen through Shelfmark ([language] 'any' = every language). */
+  booksSearch(term: string, format: string, language: string): Promise<Array<BookRelease>>;
+  /** Books: asks Shelfmark for [release] and remembers it on this computer. */
+  booksRequest(release: BookRelease): Promise<void>;
+  /** Everything [requester] (this account's phone number) asked for, plus this computer's books; newest first. */
+  mediaRequests(requester?: string): Promise<Array<RequestEntry>>;
+  /** The files of a request that are ready to download. */
+  mediaFiles(entry: RequestEntry): Promise<Array<RequestFile>>;
+  /** Downloads [file] into the Downloads folder; resolves with where it went, or an error message. */
+  mediaDownload(file: RequestFile): Promise<string>;
 };
 
 /** Events the main process sends to the window: `allin:event` with one of these. */

@@ -4,18 +4,62 @@
 // AllIn: the Media screen, opened from the row pinned above the chat list. Movies, TV Shows and Music search
 // Jason's servers (movies/tv/music.jason.ky, through app/allin/MediaApi.main.ts); a result shows its synopsis and
 // either that we have it, or buttons to put it on the request list (with the server's default settings) or to
-// add it and start looking for it right away. Books isn't connected yet.
+// add it and start looking for it right away. Books searches LibGen through Shelfmark (books2.jason.ky, English EPUBs
+// unless changed) and the person picks the file. "Requests" lists what this person asked for, whether we got it yet,
+// and downloads the files. Media only opens for the Google accounts the server allows.
 
 import { useEffect, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import classNames from 'classnames';
+import { itemStorage } from '../textsecure/Storage.dom.ts';
 import type {
+  BookRelease,
   MediaItem,
   MediaSection,
   MediaStatus,
+  RequestEntry,
+  RequestFile,
 } from './types.std.ts';
 
+const BOOK_FORMATS: ReadonlyArray<string> = ['epub', 'mobi', 'azw3', 'pdf'];
+const BOOK_LANGUAGES: ReadonlyArray<{ code: string; label: string }> = [
+  { code: 'en', label: 'English' },
+  { code: 'es', label: 'Spanish' },
+  { code: 'fr', label: 'French' },
+  { code: 'de', label: 'German' },
+  { code: 'any', label: 'Any language' },
+];
+
+const REQUEST_BADGE: Readonly<Record<RequestEntry['state'], string>> = {
+  got: 'Got it',
+  some: 'Some of it',
+  getting: 'Still getting',
+  failed: 'Problem',
+};
+
+const KIND_LABEL: Readonly<Record<RequestEntry['kind'], string>> = {
+  movies: 'Movie',
+  tv: 'TV show',
+  music: 'Music',
+  books: 'Book',
+};
+
+function bookLine(book: BookRelease): string {
+  return [book.format.toUpperCase(), book.size, book.language.toUpperCase()]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 type Tab = MediaSection | 'books';
+
+/** This account's phone number: the request is tagged with it so Jarvis can say when it's in the library. */
+function requester(): string | undefined {
+  try {
+    return itemStorage.user.getOptionalNumber();
+  } catch {
+    return undefined;
+  }
+}
 
 const TABS: ReadonlyArray<{ tab: Tab; label: string }> = [
   { tab: 'movies', label: 'Movies' },
@@ -118,6 +162,18 @@ export function MediaPane(): JSX.Element {
   const [error, setError] = useState<string | undefined>();
   const input = useRef<HTMLInputElement>(null);
 
+  const [bookTerm, setBookTerm] = useState('');
+  const [bookFormat, setBookFormat] = useState('epub');
+  const [bookLanguage, setBookLanguage] = useState('en');
+  const [bookResults, setBookResults] = useState<ReadonlyArray<BookRelease> | undefined>();
+  const [bookSearchedFor, setBookSearchedFor] = useState('');
+  const [selectedBook, setSelectedBook] = useState<BookRelease | undefined>();
+
+  const [showRequests, setShowRequests] = useState(false);
+  const [requests, setRequests] = useState<ReadonlyArray<RequestEntry> | undefined>();
+  const [openRequest, setOpenRequest] = useState<RequestEntry | undefined>();
+  const [files, setFiles] = useState<ReadonlyArray<RequestFile> | undefined>();
+
   useEffect(() => {
     api()
       .mediaStatus()
@@ -192,13 +248,226 @@ export function MediaPane(): JSX.Element {
     }
   };
 
-  const signedIn = section ? status?.signedIn[section] : false;
+  const signedIn = section
+    ? Boolean(status?.allowed && status.signedIn[section])
+    : false;
+  const booksSignedIn = Boolean(
+    status?.allowed && Object.values(status.signedIn).some(Boolean)
+  );
+
+  const searchBooks = async () => {
+    if (!bookTerm.trim() || busy) {
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      setBookResults(await api().booksSearch(bookTerm, bookFormat, bookLanguage));
+      setBookSearchedFor(bookTerm.trim());
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const requestBook = async (book: BookRelease) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api().booksRequest(book);
+      setError('Asked for it. It usually arrives in a few minutes: see Requests.');
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadRequests = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      setRequests(await api().mediaRequests(requester()));
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openRequestEntry = async (entry: RequestEntry) => {
+    setOpenRequest(entry);
+    setFiles(undefined);
+    setError(undefined);
+    try {
+      setFiles(await api().mediaFiles(entry));
+    } catch (e) {
+      setError(message(e));
+      setFiles([]);
+    }
+  };
+
+  const download = async (file: RequestFile) => {
+    setError(undefined);
+    try {
+      const target = await api().mediaDownload(file);
+      setError(`Downloading to ${target}. The folder opens when it's done.`);
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
+  if (status?.denied) {
+    return (
+      <div className="AllInTab">
+        <div className="AllInMedia">
+          <div className="AllInMedia__top">
+            <h2>Media</h2>
+          </div>
+          <div className="AllInMedia__body">
+            <div className="AllInMedia__note">{status.denied}</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (showRequests) {
+    return (
+      <div className="AllInTab">
+        <div className="AllInMedia">
+          <div className="AllInMedia__top">
+            <div className="AllInMedia__heading">
+              <h2>{openRequest ? openRequest.title : 'My requests'}</h2>
+              <button
+                type="button"
+                className="AllInMedia__secondary"
+                disabled={busy}
+                onClick={() => {
+                  setError(undefined);
+                  if (openRequest) {
+                    setOpenRequest(undefined);
+                    setFiles(undefined);
+                  } else {
+                    setShowRequests(false);
+                  }
+                }}
+              >
+                {openRequest ? '‹ All requests' : '‹ Back to Media'}
+              </button>
+            </div>
+          </div>
+          <div className="AllInMedia__body">
+            {error && <div className="AllInTab__status">{error}</div>}
+            {!openRequest && (
+              <>
+                <div className="AllInMedia__requestsIntro">
+                  Movies, shows and music you asked for in Ohana Messenger, and
+                  books asked for on this computer.
+                  <button
+                    type="button"
+                    className="AllInSettings__link"
+                    disabled={busy}
+                    onClick={() => void loadRequests()}
+                  >
+                    {busy ? 'Loading…' : 'Refresh'}
+                  </button>
+                </div>
+                {requests?.length === 0 && (
+                  <div className="AllInMedia__note">
+                    Nothing requested yet. Search in Movies, TV Shows, Music or
+                    Books and ask for something.
+                  </div>
+                )}
+                {requests?.map(entry => (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    className="AllInMedia__result"
+                    onClick={() => void openRequestEntry(entry)}
+                  >
+                    <div className="AllInMedia__resultText">
+                      <div className="AllInMedia__title">
+                        {entry.title}
+                        {entry.year ? ` (${entry.year})` : ''}
+                      </div>
+                      <div className="AllInMedia__subtitle">
+                        {KIND_LABEL[entry.kind]} · {entry.statusText}
+                      </div>
+                    </div>
+                    <span
+                      className={`AllInMedia__badge AllInMedia__badge--req-${entry.state}`}
+                    >
+                      {REQUEST_BADGE[entry.state]}
+                    </span>
+                  </button>
+                ))}
+              </>
+            )}
+            {openRequest && (
+              <>
+                <div className="AllInMedia__subtitle">
+                  {KIND_LABEL[openRequest.kind]} · {openRequest.statusText}
+                </div>
+                {files === undefined && (
+                  <div className="AllInMedia__note">Loading…</div>
+                )}
+                {files?.length === 0 && (
+                  <div className="AllInMedia__note">
+                    {openRequest.state === 'got'
+                      ? 'No files to download.'
+                      : 'Nothing to download yet. Check back once it’s in.'}
+                  </div>
+                )}
+                {files?.map(file => (
+                  <div key={file.url} className="AllInMedia__file">
+                    <div className="AllInMedia__resultText">
+                      <div className="AllInMedia__title">
+                        {file.name.slice(file.name.lastIndexOf('/') + 1)}
+                      </div>
+                      {file.size && (
+                        <div className="AllInMedia__subtitle">{file.size}</div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="AllInTab__button"
+                      onClick={() => void download(file)}
+                    >
+                      Download
+                    </button>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="AllInTab">
       <div className="AllInMedia">
         <div className="AllInMedia__top">
-          <h2>Media</h2>
+          <div className="AllInMedia__heading">
+            <h2>Media</h2>
+            {(booksSignedIn || signedIn) && (
+              <button
+                type="button"
+                className="AllInMedia__secondary"
+                onClick={() => {
+                  setShowRequests(true);
+                  setOpenRequest(undefined);
+                  setError(undefined);
+                  void loadRequests();
+                }}
+              >
+                Requests
+              </button>
+            )}
+          </div>
           <div className="AllInMedia__sections">
             {TABS.map(t => (
               <button
@@ -210,6 +479,7 @@ export function MediaPane(): JSX.Element {
                 onClick={() => {
                   setTab(t.tab);
                   setSelected(undefined);
+                  setSelectedBook(undefined);
                   setError(undefined);
                 }}
               >
@@ -241,17 +511,132 @@ export function MediaPane(): JSX.Element {
               </button>
             </form>
           )}
+          {tab === 'books' && booksSignedIn && !selectedBook && (
+            <form
+              className="AllInMedia__search"
+              onSubmit={e => {
+                e.preventDefault();
+                void searchBooks();
+              }}
+            >
+              <input
+                ref={input}
+                type="search"
+                value={bookTerm}
+                placeholder="Search for a book or author"
+                onChange={e => setBookTerm(e.target.value)}
+              />
+              <select
+                className="AllInMedia__select"
+                value={bookFormat}
+                aria-label="Format"
+                onChange={e => setBookFormat(e.target.value)}
+              >
+                {BOOK_FORMATS.map(f => (
+                  <option key={f} value={f}>
+                    {f.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="AllInMedia__select"
+                value={bookLanguage}
+                aria-label="Language"
+                onChange={e => setBookLanguage(e.target.value)}
+              >
+                {BOOK_LANGUAGES.map(l => (
+                  <option key={l.code} value={l.code}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="AllInTab__button"
+                disabled={busy || !bookTerm.trim()}
+              >
+                {busy ? 'Searching…' : 'Search'}
+              </button>
+            </form>
+          )}
         </div>
 
         <div className="AllInMedia__body">
-          {tab === 'books' && (
-            <div className="AllInMedia__note">Books are coming soon.</div>
+          {tab === 'books' && booksSignedIn && !selectedBook && (
+            <>
+              <div className="AllInMedia__requestsIntro">
+                Searching LibGen through books2.jason.ky
+              </div>
+              {bookResults?.length === 0 && (
+                <div className="AllInMedia__note">
+                  Nothing found for “{bookSearchedFor}”. Try another format or
+                  language.
+                </div>
+              )}
+              {bookResults?.map(book => (
+                <button
+                  key={book.sourceId}
+                  type="button"
+                  className="AllInMedia__result"
+                  onClick={() => {
+                    setSelectedBook(book);
+                    setError(undefined);
+                  }}
+                >
+                  <div className="AllInMedia__resultText">
+                    <div className="AllInMedia__title">{book.title}</div>
+                    <div className="AllInMedia__subtitle">
+                      {book.author ? `${book.author} · ` : ''}
+                      {bookLine(book)}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </>
           )}
 
-          {section && status && !signedIn && (
+          {tab === 'books' && booksSignedIn && selectedBook && (
+            <>
+              <button
+                type="button"
+                className="AllInMedia__back"
+                onClick={() => {
+                  setSelectedBook(undefined);
+                  setError(undefined);
+                }}
+              >
+                ‹ Back to results
+              </button>
+              <div className="AllInMedia__detailText">
+                <h2>{selectedBook.title}</h2>
+                {selectedBook.author && (
+                  <div className="AllInMedia__subtitle">{selectedBook.author}</div>
+                )}
+                <div className="AllInMedia__subtitle">{bookLine(selectedBook)}</div>
+                <div className="AllInMedia__actions">
+                  <button
+                    type="button"
+                    className="AllInTab__button"
+                    disabled={busy}
+                    onClick={() => void requestBook(selectedBook)}
+                  >
+                    Get this one
+                  </button>
+                </div>
+                <p>
+                  It goes into the family book library, and shows up under
+                  Requests, where you can download it.
+                </p>
+              </div>
+            </>
+          )}
+
+          {((section && status && !signedIn) ||
+            (tab === 'books' && status && !booksSignedIn)) && (
             <div className="AllInMedia__note">
               <p>
-                Sign in with the Google account you use for {SITES[section]}.
+                Sign in with the Google account you use for{' '}
+                {section ? SITES[section] : 'books2.jason.ky'}.
               </p>
               <button
                 type="button"
@@ -287,7 +672,7 @@ export function MediaPane(): JSX.Element {
               }}
               onAdd={searchNow =>
                 act(
-                  () => api().mediaAdd(selected, searchNow),
+                  () => api().mediaAdd(selected, searchNow, requester()),
                   searchNow
                     ? 'Added to the request list. Searching for it now.'
                     : 'Added to the request list.'
@@ -295,7 +680,7 @@ export function MediaPane(): JSX.Element {
               }
               onSearchNow={() =>
                 act(async () => {
-                  await api().mediaSearchNow(selected);
+                  await api().mediaSearchNow(selected, requester());
                   return api().mediaDetails(selected);
                 }, 'Searching for it now. It can take a while to download.')
               }

@@ -229,7 +229,7 @@ function MediaSettings(): JSX.Element {
           {signedInLabels.length === MEDIA_SITES.length ? (
             <>
               <div className="AllInTab__status">
-                Signed in to Movies, TV Shows and Music.
+                Signed in to Movies, TV Shows, Music and Books.
               </div>
               <button
                 type="button"

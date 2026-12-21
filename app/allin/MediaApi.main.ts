@@ -14,6 +14,8 @@ import type {
   MediaItem,
   MediaSection,
   MediaState,
+  RequestEntry,
+  RequestFile,
 } from '../../ts/allin/types.std.ts';
 
 export type MediaServer = Readonly<{ url: string; apiKey: string }>;
@@ -440,11 +442,75 @@ async function command(
   await call(section, server, 'POST', '/command', body);
 }
 
+/**
+ * Marks [current] on its server with a "req-<phone digits>" tag for whoever asked for it, so the family's
+ * media-notify service (server-mini) can send them a Signal message from Jarvis when it lands in the library.
+ * Movies and shows carry the tag themselves; for music it goes on the artist (Lidarr tags only artists).
+ * Never fails the request: a tag that can't be set only means no message later.
+ */
+async function tagRequester(
+  server: MediaServer,
+  current: MediaItem,
+  requester: string | undefined,
+  added?: Json
+): Promise<void> {
+  const digits = (requester ?? '').replace(/\D/g, '');
+  if (digits.length < 8) {
+    return;
+  }
+  const { section } = current;
+  const raw = { ...(obj(current.raw) ?? {}), ...(added ?? {}) };
+  let path: string;
+  let idsField: string;
+  let id: number | undefined;
+  switch (current.type) {
+    case 'movie':
+      [path, idsField, id] = ['/movie/editor', 'movieIds', current.libraryId ?? libraryId(raw)];
+      break;
+    case 'series':
+      [path, idsField, id] = ['/series/editor', 'seriesIds', current.libraryId ?? libraryId(raw)];
+      break;
+    case 'artist':
+      [path, idsField, id] = ['/artist/editor', 'artistIds', current.libraryId ?? libraryId(raw)];
+      break;
+    case 'album':
+      [path, idsField, id] = [
+        '/artist/editor',
+        'artistIds',
+        num(raw.artistId) ?? libraryId(obj(raw.artist) ?? {}),
+      ];
+      break;
+    default:
+      return;
+  }
+  if (!id) {
+    return;
+  }
+  try {
+    const label = `req-${digits}`;
+    const tags = arr(await call(section, server, 'GET', '/tag')).map(obj);
+    let tagId = num(tags.find(t => str(t?.label) === label)?.id);
+    if (!tagId) {
+      tagId = num(obj(await call(section, server, 'POST', '/tag', { label }))?.id);
+    }
+    if (tagId) {
+      await call(section, server, 'PUT', path, {
+        [idsField]: [id],
+        tags: [tagId],
+        applyTags: 'add',
+      });
+    }
+  } catch {
+    // Best effort, see above.
+  }
+}
+
 /** Adds [current] with the default settings; with [searchNow] the server also starts looking for it. */
 export async function add(
   server: MediaServer,
   current: MediaItem,
-  searchNow: boolean
+  searchNow: boolean,
+  requester?: string
 ): Promise<MediaItem> {
   const { section } = current;
   const raw = obj(current.raw) ?? {};
@@ -457,6 +523,7 @@ export async function add(
         monitored: true,
       });
     }
+    await tagRequester(server, current, requester);
     if (searchNow) {
       await searchExisting(server, current);
     }
@@ -530,6 +597,7 @@ export async function add(
   }
 
   const id = libraryId(obj(added) ?? {});
+  await tagRequester(server, { ...current, libraryId: id }, requester, obj(added));
   const next: MediaItem = { ...current, libraryId: id, state: 'wanted', stateText: STATE_TEXT.wanted };
   return details(server, next).catch(() => next);
 }
@@ -551,11 +619,16 @@ async function searchExisting(server: MediaServer, current: MediaItem): Promise<
 }
 
 /** "Search now" for something already on the request list (adds it first if it isn't). */
-export async function searchNow(server: MediaServer, current: MediaItem): Promise<void> {
+export async function searchNow(
+  server: MediaServer,
+  current: MediaItem,
+  requester?: string
+): Promise<void> {
   if (!current.libraryId || (current.type === 'album' && current.state === 'none')) {
-    await add(server, current, true);
+    await add(server, current, true, requester);
     return;
   }
+  await tagRequester(server, current, requester);
   await searchExisting(server, current);
 }
 
@@ -592,4 +665,166 @@ export async function image(url: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
+}
+
+// ---------- Requests: what this person asked for ----------
+
+/** Movie and episode files are served read-only by the gated file host, at their path on the server. */
+export const FILES_URL = 'https://files.jason.ky';
+
+export function fileUrl(serverPath: string): string {
+  return (
+    FILES_URL +
+    serverPath
+      .split('/')
+      .map(part => (part ? encodeURIComponent(part) : part))
+      .join('/')
+  );
+}
+
+function sizeText(bytes: number): string {
+  if (bytes >= 2 ** 30) {
+    return `${(bytes / 2 ** 30).toFixed(1)} GB`;
+  }
+  if (bytes >= 2 ** 20) {
+    return `${Math.round(bytes / 2 ** 20)} MB`;
+  }
+  return `${Math.round(bytes / 1024)} kB`;
+}
+
+const REQUEST_PATHS: Readonly<
+  Record<MediaSection, { ids: string; path: string; queueId: string; parse: (raw: Json) => MediaItem }>
+> = {
+  movies: { ids: 'movieIds', path: '/movie/', queueId: 'movieId', parse: movieItem },
+  tv: { ids: 'seriesIds', path: '/series/', queueId: 'seriesId', parse: seriesItem },
+  music: { ids: 'artistIds', path: '/artist/', queueId: 'artistId', parse: artistItem },
+};
+
+/** Download progress (percent) per library id, from the server's download queue. */
+async function queueProgress(
+  section: MediaSection,
+  server: MediaServer
+): Promise<Map<number, number>> {
+  const result = new Map<number, number>();
+  try {
+    const queue = obj(await call(section, server, 'GET', '/queue?pageSize=500'));
+    const totals = new Map<number, { size: number; left: number }>();
+    for (const r of arr(queue?.records).map(obj)) {
+      const id = num(r?.[REQUEST_PATHS[section].queueId]);
+      if (!id) {
+        continue;
+      }
+      const t = totals.get(id) ?? { size: 0, left: 0 };
+      t.size += num(r?.size) ?? 0;
+      t.left += num(r?.sizeleft) ?? 0;
+      totals.set(id, t);
+    }
+    for (const [id, t] of totals) {
+      result.set(id, t.size > 0 ? Math.floor((100 * (t.size - t.left)) / t.size) : 0);
+    }
+  } catch {
+    // Progress is a nice-to-have.
+  }
+  return result;
+}
+
+/** What [requester] asked for on this server (items tagged "req-<their phone digits>"). */
+export async function myRequests(
+  section: MediaSection,
+  server: MediaServer,
+  requester: string
+): Promise<Array<RequestEntry>> {
+  const digits = requester.replace(/\D/g, '');
+  if (digits.length < 8) {
+    return [];
+  }
+  const tags = arr(await call(section, server, 'GET', '/tag')).map(obj);
+  const tagId = num(tags.find(t => str(t?.label) === `req-${digits}`)?.id);
+  if (!tagId) {
+    return [];
+  }
+  const paths = REQUEST_PATHS[section];
+  const detail = obj(await call(section, server, 'GET', `/tag/detail/${tagId}`));
+  const ids = arr(detail?.[paths.ids]).map(num).filter((n): n is number => n !== undefined);
+  const progress = await queueProgress(section, server);
+  const entries = await Promise.all(
+    ids.map(async (id): Promise<RequestEntry | undefined> => {
+      let raw: Json | undefined;
+      try {
+        raw = obj(await call(section, server, 'GET', `${paths.path}${id}`));
+      } catch {
+        raw = undefined;
+      }
+      if (!raw) {
+        return undefined;
+      }
+      const item = paths.parse(raw);
+      let state: RequestEntry['state'] = 'getting';
+      if (item.state === 'have') {
+        state = 'got';
+      } else if (item.state === 'partial') {
+        state = 'some';
+      }
+      const got = item.stateText.replace('We have', 'Got');
+      const downloading = progress.get(id);
+      let statusText: string;
+      if (downloading !== undefined && state !== 'got') {
+        statusText = `Downloading now (${downloading}%)${state === 'some' ? ` · ${got}` : ''}`;
+      } else if (state === 'got') {
+        statusText = section === 'movies' ? 'Got it' : got;
+      } else if (state === 'some') {
+        statusText = `${got}, still getting the rest`;
+      } else {
+        statusText = 'Still getting it (looking for a copy)';
+      }
+      return {
+        key: `${section}:${id}`,
+        kind: section,
+        libraryId: id,
+        title: item.title,
+        year: item.year,
+        posterUrl: item.posterUrl,
+        state,
+        statusText,
+        addedAt: str(raw.added),
+        book: undefined,
+      };
+    })
+  );
+  return entries.filter((e): e is RequestEntry => e !== undefined);
+}
+
+/** The files of a request that are on the server, for downloading. */
+export async function requestFiles(
+  section: MediaSection,
+  server: MediaServer,
+  libraryId: number
+): Promise<Array<RequestFile>> {
+  let files: Array<Json>;
+  if (section === 'movies') {
+    const movieFile = obj(obj(await call(section, server, 'GET', `/movie/${libraryId}`))?.movieFile);
+    files = movieFile ? [movieFile] : [];
+  } else if (section === 'tv') {
+    files = arr(await call(section, server, 'GET', `/episodefile?seriesId=${libraryId}`))
+      .map(obj)
+      .filter((f): f is Json => f !== undefined)
+      .sort((a, b) => str(a.relativePath).localeCompare(str(b.relativePath)));
+  } else {
+    files = arr(await call(section, server, 'GET', `/trackfile?artistId=${libraryId}`))
+      .map(obj)
+      .filter((f): f is Json => f !== undefined)
+      .sort((a, b) => str(a.path).localeCompare(str(b.path)));
+  }
+  return files
+    .filter(f => str(f.path))
+    .map(f => {
+      const path = str(f.path);
+      const size = num(f.size) ?? 0;
+      return {
+        name: str(f.relativePath) || path.slice(path.lastIndexOf('/') + 1),
+        url: fileUrl(path),
+        size: size > 0 ? sizeText(size) : '',
+        fromBooks: false,
+      };
+    });
 }

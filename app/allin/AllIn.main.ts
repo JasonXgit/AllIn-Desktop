@@ -4,14 +4,21 @@
 // AllIn: main-process side of AllIn's extra tabs (Google Voice, Fantasy Football). Registers one ipcMain handler
 // per AllInApi method (channel `allin:<name>`) and forwards events to the window on `allin:event`.
 
-import { ipcMain, safeStorage } from 'electron';
-import type { BrowserWindow } from 'electron';
+import { join } from 'node:path';
+import { app, ipcMain, safeStorage, shell } from 'electron';
+import type {
+  BrowserWindow,
+  DownloadItem,
+  Event as ElectronEvent,
+} from 'electron';
 import { createLogger } from '../../ts/logging/log.std.ts';
 import type {
   AllInApi,
   AllInEvent,
+  BookStatus,
   EspnLeagueEntry,
   MediaSection,
+  RequestEntry,
 } from '../../ts/allin/types.std.ts';
 import {
   GV_PARTITION,
@@ -50,6 +57,17 @@ import {
   searchNow as mediaSearchNow,
 } from './MediaApi.main.ts';
 import type { MediaServer } from './MediaApi.main.ts';
+import {
+  myRequests as mediaMyRequests,
+  requestFiles as mediaRequestFiles,
+} from './MediaApi.main.ts';
+import {
+  bookFileName,
+  bookFileUrl,
+  bookStatuses,
+  requestBook,
+  searchBooks,
+} from './BooksApi.main.ts';
 import { sign, warmUp } from './WaaSigner.main.ts';
 import { startUpdater } from './Updater.main.ts';
 import { getSettings, updateSettings } from './settings.main.ts';
@@ -126,6 +144,84 @@ async function readMediaKey(section: MediaSection): Promise<string | undefined> 
     }
   }
   return undefined;
+}
+
+/**
+ * Media is only for the Google accounts the server allows (the "ohana_media" flag in the gate's access.json).
+ * 200 = allowed; a redirect (sign-in page) or 401/403 = not.
+ */
+const MEDIA_ACCESS_URL = 'https://my.jason.ky/app/media-access';
+const MEDIA_NOT_ALLOWED = 'Media isn’t turned on for this Google account.';
+
+/** fetch() through the Media sign-in session, which carries the Google sign-in cookie. */
+function mediaFetch(url: string, init?: RequestInit): Promise<Response> {
+  return getSession(MEDIA_PARTITION).fetch(url, init);
+}
+
+type MediaAccess = 'allowed' | 'denied' | 'signin' | 'offline';
+
+/** 200 = allowed, 403 = not; a redirect or 401 = the Google sign-in ran out. */
+async function serverMediaAccess(): Promise<MediaAccess> {
+  try {
+    const response = await mediaFetch(MEDIA_ACCESS_URL, {
+      redirect: 'manual',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (response.status === 200) {
+      return 'allowed';
+    }
+    if (response.status === 403) {
+      return 'denied';
+    }
+    if (response.status === 401 || (response.status >= 300 && response.status < 400)) {
+      return 'signin';
+    }
+    return 'offline';
+  } catch (error) {
+    log.warn('Media: could not check access', error);
+    return 'offline';
+  }
+}
+
+async function signOutOfMedia(): Promise<void> {
+  MEDIA_SECTIONS.forEach(s => saveMediaKey(s, undefined));
+  updateSettings({ mediaAllowed: false });
+  await clearSession(MEDIA_PARTITION);
+}
+
+/**
+ * Checks the account with the server. Anything but "allowed" signs out of Media, except that an account allowed
+ * before stays allowed while the server can't be reached.
+ */
+async function checkMediaAccess(): Promise<MediaAccess> {
+  const access = await serverMediaAccess();
+  if (access === 'allowed') {
+    if (!getSettings().mediaAllowed) {
+      updateSettings({ mediaAllowed: true });
+    }
+  } else if (access === 'denied' || access === 'signin') {
+    await signOutOfMedia();
+  }
+  return access === 'offline' && !getSettings().mediaAllowed ? 'signin' : access;
+}
+
+function requireMediaAllowed(): void {
+  if (!getSettings().mediaAllowed) {
+    throw new Error(MEDIA_NOT_ALLOWED);
+  }
+}
+
+/** Only the family's own file hosts are downloaded from. */
+const DOWNLOAD_HOSTS = new Set(['files.jason.ky', 'books2.jason.ky']);
+
+function safeFileName(name: string): string {
+  return (
+    name
+      .slice(name.lastIndexOf('/') + 1)
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .trim() || 'download'
+  );
 }
 
 function saveMediaKey(section: MediaSection, apiKey: string | undefined): void {
@@ -287,6 +383,9 @@ export function initAllIn({
       return league(entry);
     },
     async mediaStatus() {
+      const anyKey = MEDIA_SECTIONS.some(section => mediaKey(section) != null);
+      const access = anyKey ? await checkMediaAccess() : undefined;
+      const denied = access === 'denied' ? MEDIA_NOT_ALLOWED : undefined;
       return {
         enabled: getSettings().mediaEnabled,
         signedIn: {
@@ -294,6 +393,8 @@ export function initAllIn({
           tv: mediaKey('tv') != null,
           music: mediaKey('music') != null,
         },
+        allowed: getSettings().mediaAllowed && access !== 'denied',
+        denied,
       };
     },
     async mediaSetEnabled(enabled) {
@@ -362,6 +463,15 @@ export function initAllIn({
       if (failed.length === sections.length) {
         return 'Couldn’t sign in. That Google account may not have access to the family media sites.';
       }
+      const access = await checkMediaAccess();
+      if (access === 'denied') {
+        return MEDIA_NOT_ALLOWED;
+      }
+      if (access !== 'allowed') {
+        return access === 'signin'
+          ? 'Sign-in didn’t finish. Try again.'
+          : 'Can’t reach my.jason.ky. Check the internet connection.';
+      }
       return failed.length
         ? `Signed in, except ${failed.join(' and ')}.`
         : undefined;
@@ -375,8 +485,7 @@ export function initAllIn({
       }
     },
     async mediaSignOutAll() {
-      MEDIA_SECTIONS.forEach(s => saveMediaKey(s, undefined));
-      await clearSession(MEDIA_PARTITION);
+      await signOutOfMedia();
     },
     async mediaSearch(section, term) {
       return mediaSearch(section, mediaServer(section), String(term));
@@ -384,14 +493,150 @@ export function initAllIn({
     async mediaDetails(item) {
       return mediaDetails(mediaServer(item.section), item);
     },
-    async mediaAdd(item, search) {
-      return mediaAdd(mediaServer(item.section), item, search === true);
+    async mediaAdd(item, search, requester) {
+      return mediaAdd(
+        mediaServer(item.section),
+        item,
+        search === true,
+        typeof requester === 'string' ? requester : undefined
+      );
     },
-    async mediaSearchNow(item) {
-      return mediaSearchNow(mediaServer(item.section), item);
+    async mediaSearchNow(item, requester) {
+      return mediaSearchNow(
+        mediaServer(item.section),
+        item,
+        typeof requester === 'string' ? requester : undefined
+      );
     },
     async mediaImage(url) {
       return mediaImage(String(url));
+    },
+    async booksSearch(term, format, language) {
+      requireMediaAllowed();
+      return searchBooks(mediaFetch, String(term), String(format || 'epub'), String(language || 'en'));
+    },
+    async booksRequest(release) {
+      requireMediaAllowed();
+      const request = await requestBook(mediaFetch, release);
+      const others = getSettings().bookRequests.filter(b => b.id !== request.id);
+      updateSettings({ bookRequests: [request, ...others].slice(0, 200) });
+    },
+    async mediaRequests(requester) {
+      requireMediaAllowed();
+      const entries: Array<RequestEntry> = [];
+      let failure: unknown;
+      const phone = typeof requester === 'string' ? requester : '';
+      for (const section of MEDIA_SECTIONS) {
+        if (mediaKey(section) == null) {
+          continue;
+        }
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          entries.push(...(await mediaMyRequests(section, mediaServer(section), phone)));
+        } catch (error) {
+          failure = error;
+        }
+      }
+      const books = getSettings().bookRequests;
+      if (books.length) {
+        let statuses: Map<string, BookStatus> | undefined;
+        try {
+          statuses = await bookStatuses(mediaFetch);
+        } catch (error) {
+          failure = error;
+        }
+        for (const book of books) {
+          const st = statuses?.get(book.id);
+          let state: RequestEntry['state'] = 'getting';
+          let text = 'Still getting it';
+          if (!statuses) {
+            text = 'Can’t check right now';
+          } else if (!st || st.state === 'complete') {
+            // Shelfmark forgets finished downloads after a while; a forgotten one finished.
+            state = 'got';
+            text = 'Got it';
+          } else if (st.state === 'error') {
+            state = 'failed';
+            text = `Couldn’t get it${st.message && st.message !== 'Error' ? `: ${st.message}` : ''}`;
+          } else if (st.state === 'cancelled') {
+            state = 'failed';
+            text = 'Cancelled';
+          } else if (st.state === 'downloading') {
+            text = `Downloading now${st.progress !== undefined ? ` (${st.progress}%)` : ''}`;
+          }
+          entries.push({
+            key: `books:${book.id}`,
+            kind: 'books',
+            libraryId: undefined,
+            title: book.title,
+            year: undefined,
+            posterUrl: undefined,
+            state,
+            statusText: book.author ? `${text} · ${book.author}` : text,
+            addedAt: new Date(book.requestedAt).toISOString(),
+            book,
+          });
+        }
+      }
+      if (!entries.length && failure) {
+        throw failure;
+      }
+      return entries.sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+    },
+    async mediaFiles(entry) {
+      requireMediaAllowed();
+      if (entry.book) {
+        return entry.state === 'got'
+          ? [
+              {
+                name: bookFileName(entry.book),
+                url: bookFileUrl(entry.book.id),
+                size: '',
+                fromBooks: true,
+              },
+            ]
+          : [];
+      }
+      if (entry.kind === 'books' || !isMediaSection(entry.kind) || !entry.libraryId) {
+        return [];
+      }
+      return mediaRequestFiles(entry.kind, mediaServer(entry.kind), entry.libraryId);
+    },
+    async mediaDownload(file) {
+      requireMediaAllowed();
+      const url = new URL(String(file?.url));
+      if (url.protocol !== 'https:' || !DOWNLOAD_HOSTS.has(url.host)) {
+        throw new Error('That file isn’t on the family servers.');
+      }
+      const media = getSession(MEDIA_PARTITION);
+      return new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          media.removeListener('will-download', onDownload);
+          reject(new Error('The download didn’t start. Sign in again in Settings, or try later.'));
+        }, 30_000);
+        function onDownload(
+          _event: ElectronEvent,
+          item: DownloadItem
+        ): void {
+          clearTimeout(timer);
+          media.removeListener('will-download', onDownload);
+          const target = join(
+            app.getPath('downloads'),
+            safeFileName(file.fromBooks ? file.name : item.getFilename() || file.name)
+          );
+          item.setSavePath(target);
+          item.once('done', (_e, state) => {
+            if (state === 'completed') {
+              shell.showItemInFolder(target);
+            } else {
+              log.warn(`Media: download ${state}`);
+            }
+          });
+          resolve(target);
+        }
+        media.on('will-download', onDownload);
+        media.downloadURL(url.toString());
+      });
     },
   };
 

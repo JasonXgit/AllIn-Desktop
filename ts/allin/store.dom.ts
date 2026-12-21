@@ -45,7 +45,7 @@ export type AllInState = Readonly<{
   gvNames: Readonly<Record<string, string>>;
   fantasySignedIn: boolean;
   fantasyLeague: EspnLeague | undefined;
-  /** The Media row is switched on and at least one media server has a key. */
+  /** The Media row is switched on, the account is allowed, and at least one media server has a key. */
   mediaShown: boolean;
   openPane: AllInPane | undefined;
   gvOutbox: ReadonlyArray<OutboxItem>;
@@ -199,7 +199,9 @@ export async function refreshMedia(): Promise<void> {
   try {
     const status = await window.AllIn.api.mediaStatus();
     const shown =
-      status.enabled && Object.values(status.signedIn).some(Boolean);
+      status.enabled &&
+      status.allowed &&
+      Object.values(status.signedIn).some(Boolean);
     setState({ mediaShown: shown });
     if (!shown && state.openPane?.kind === 'media') {
       openAllInPane(undefined);
