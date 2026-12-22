@@ -52,6 +52,11 @@ export type AllInState = Readonly<{
 }>;
 
 const GV_REFRESH_MS = 15_000;
+/**
+ * The main process watches Google Voice itself (app/allin/GoogleVoice.main.ts) and sends 'gvChanged' when a text
+ * arrives or is read, so the timer only downloads the list again after this long, or after a failed attempt.
+ */
+const GV_LIST_MAX_AGE_MS = 5 * 60_000;
 const FANTASY_REFRESH_MS = 60_000;
 export const FANTASY_LEAGUE_KEY = 'allin.fantasy.league';
 
@@ -67,6 +72,9 @@ let state: AllInState = {
 };
 const listeners = new Set<() => void>();
 let started = false;
+let gvListAt: number | undefined;
+let gvRefreshStarted = 0;
+let gvRefreshApplied = 0;
 
 function setState(changes: Partial<AllInState>): void {
   state = { ...state, ...changes };
@@ -146,22 +154,64 @@ export function threadName(
   );
 }
 
-export async function refreshGoogleVoice(): Promise<void> {
+function sameNames(
+  a: Readonly<Record<string, string>>,
+  b: Readonly<Record<string, string>>
+): boolean {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(key => a[key] === b[key])
+  );
+}
+
+/**
+ * Loads the Google Voice list. With [onlyIfOld] a recent list is kept, and only the sign-in state and the contact
+ * names, which cost no download, are brought up to date.
+ */
+export async function refreshGoogleVoice({
+  onlyIfOld = false,
+}: { onlyIfOld?: boolean } = {}): Promise<void> {
+  gvRefreshStarted += 1;
+  const refresh = gvRefreshStarted;
   try {
     const status = await window.AllIn.api.gvStatus();
     if (!status.signedIn || !status.enabled) {
-      setState({ gvSignedIn: false, gvThreads: [] });
+      gvRefreshApplied = Math.max(gvRefreshApplied, refresh);
+      gvListAt = undefined;
+      if (state.gvSignedIn || state.gvThreads.length > 0) {
+        setState({ gvSignedIn: false, gvThreads: [] });
+      }
       if (state.openPane?.kind === 'googleVoice') {
         openAllInPane(undefined);
       }
       return;
     }
+    if (
+      onlyIfOld &&
+      gvListAt != null &&
+      Date.now() - gvListAt < GV_LIST_MAX_AGE_MS
+    ) {
+      const current = signalNames(state.gvThreads.flatMap(t => t.phoneNumbers));
+      if (!sameNames(current, state.gvNames)) {
+        void window.AllIn.api.gvSetNames(current);
+        setState({ gvNames: current });
+      }
+      return;
+    }
     const threads = await window.AllIn.api.gvListThreads();
+    if (refresh < gvRefreshApplied) {
+      // A refresh that started later has already shown a newer list.
+      return;
+    }
+    gvRefreshApplied = refresh;
+    gvListAt = Date.now();
     const names = signalNames(threads.flatMap(t => t.phoneNumbers));
     void window.AllIn.api.gvSetNames(names);
     setState({ gvSignedIn: true, gvThreads: threads, gvNames: names });
   } catch {
     // Keep showing the last list; the next refresh tries again.
+    gvListAt = undefined;
   }
 }
 
@@ -313,8 +363,20 @@ export function startAllIn(): void {
     });
     openAllInPane({ kind: 'phoneText', conversationId });
   });
-  setInterval(() => void refreshGoogleVoice(), GV_REFRESH_MS);
-  setInterval(() => void refreshFantasy(), FANTASY_REFRESH_MS);
+  setInterval(() => {
+    void refreshGoogleVoice({ onlyIfOld: true });
+  }, GV_REFRESH_MS);
+  // Nobody sees the score while the window is closed to the tray or minimized; it's fetched when it opens again.
+  let fantasyAt = Date.now();
+  const refreshShownFantasy = () => {
+    if (document.hidden || Date.now() - fantasyAt < FANTASY_REFRESH_MS - 1000) {
+      return;
+    }
+    fantasyAt = Date.now();
+    void refreshFantasy();
+  };
+  setInterval(refreshShownFantasy, FANTASY_REFRESH_MS);
+  document.addEventListener('visibilitychange', refreshShownFantasy);
 
   window.AllIn.onEvent(event => {
     if (event.type === 'gvChanged') {
