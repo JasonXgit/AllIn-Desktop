@@ -43,7 +43,7 @@ import {
 import { KIBIBYTE } from '../../types/AttachmentSize.std.ts';
 import { itemStorage } from '../../textsecure/Storage.dom.ts';
 import { generateAci } from '../../test-helpers/serviceIdUtils.std.ts';
-import { Emoji } from '../../axo/emoji.std.ts';
+import { Emoji } from '@signalapp/emoji';
 
 const { omit } = lodash;
 
@@ -901,7 +901,7 @@ describe('backup/attachments', () => {
           [
             composeMessage(1, {
               sticker: {
-                emoji: Emoji.MONKEY,
+                emoji: Emoji.assertVariant('🐒'),
                 packId,
                 packKey,
                 stickerId: 0,
@@ -918,7 +918,7 @@ describe('backup/attachments', () => {
           [
             composeMessage(1, {
               sticker: {
-                emoji: Emoji.MONKEY,
+                emoji: Emoji.assertVariant('🐒'),
                 packId,
                 packKey,
                 stickerId: 0,
@@ -965,7 +965,7 @@ describe('backup/attachments', () => {
           [
             composeMessage(1, {
               sticker: {
-                emoji: Emoji.MONKEY,
+                emoji: Emoji.assertVariant('🐒'),
                 packId,
                 packKey,
                 stickerId: 0,
@@ -982,7 +982,7 @@ describe('backup/attachments', () => {
           [
             composeMessage(1, {
               sticker: {
-                emoji: Emoji.MONKEY,
+                emoji: Emoji.assertVariant('🐒'),
                 packId,
                 packKey,
                 stickerId: 0,
@@ -1010,7 +1010,7 @@ describe('backup/attachments', () => {
           [
             composeMessage(1, {
               sticker: {
-                emoji: Emoji.MONKEY,
+                emoji: Emoji.assertVariant('🐒'),
                 packId,
                 packKey,
                 stickerId: 0,
@@ -1021,7 +1021,7 @@ describe('backup/attachments', () => {
           [
             composeMessage(1, {
               sticker: {
-                emoji: Emoji.MONKEY,
+                emoji: Emoji.assertVariant('🐒'),
                 packId,
                 packKey,
                 stickerId: 0,

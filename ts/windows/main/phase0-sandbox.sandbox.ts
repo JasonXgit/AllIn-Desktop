@@ -267,6 +267,7 @@ const IPC: IPCType = {
             }),
         }
       : undefined,
+  copyAttachment: options => ipc.invoke('copyAttachment', options),
 };
 
 window.IPC = IPC;

@@ -13,8 +13,8 @@ export function getCapabilities({
   return {
     attachmentBackfill: true,
     replyPrivately: true,
-    spqr: true,
     usernameChangeSyncMessage: true,
+    adminRemoveAndDelete: true,
     optionalPhoneNumber,
     storage: hasPin,
   };

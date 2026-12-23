@@ -9,6 +9,7 @@ import {
   processDataMessage,
 } from '../textsecure/processDataMessage.preload.ts';
 import type { ProcessedAttachment } from '../textsecure/Types.d.ts';
+import { MAX_CONTACT_FIELD_ENTRIES } from '../types/EmbeddedContact.std.ts';
 import { SignalService as Proto } from '../protobuf/index.std.ts';
 import * as Bytes from '../Bytes.std.ts';
 import {
@@ -22,7 +23,7 @@ import {
 import { toAciObject } from '../util/ServiceId.node.ts';
 import { uuidToBytes } from '../util/uuidToBytes.std.ts';
 import { generateAci } from '../test-helpers/serviceIdUtils.std.ts';
-import { Emoji } from '../axo/emoji.std.ts';
+import { Emoji } from '@signalapp/emoji';
 
 const ACI_1 = generateAci();
 const ACI_BINARY_1 = toAciObject(ACI_1).getRawUuidBytes();
@@ -30,6 +31,7 @@ const FLAGS = Proto.DataMessage.Flags;
 
 const TIMESTAMP = Date.now();
 const CLIENT_UUID = generateUuid();
+const BLUR_HASH = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj';
 
 const STICKER_PACK_ID = new Uint8Array(16).fill(1);
 const STICKER_PACK_KEY = new Uint8Array(32).fill(2);
@@ -69,7 +71,7 @@ const UNPROCESSED_ATTACHMENT: Proto.AttachmentPointer.Params = {
     cdnKey: 'cdnKey',
   },
   cdnNumber: 2,
-  blurHash: 'blurHash',
+  blurHash: BLUR_HASH,
   caption: 'caption',
   clientUuid: uuidToBytes(CLIENT_UUID),
   key: new Uint8Array([1, 2, 3]),
@@ -92,7 +94,7 @@ const PROCESSED_ATTACHMENT: ProcessedAttachment = {
   cdnId: undefined,
   cdnKey: 'cdnKey',
   cdnNumber: 2,
-  blurHash: 'blurHash',
+  blurHash: BLUR_HASH,
   caption: 'caption',
   clientUuid: CLIENT_UUID,
   key: 'AQID',
@@ -359,6 +361,7 @@ describe('processDataMessage', () => {
         masterKey: new Uint8Array(32),
         revision: 1,
         groupChange: new Uint8Array([4, 5, 6]),
+        deleteData: null,
       },
     });
 
@@ -366,6 +369,44 @@ describe('processDataMessage', () => {
       masterKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
       revision: 1,
       groupChange: 'BAUG',
+      deleteData: undefined,
+      id: 'd/rq8//fR4RzhvN3G9KcKlQoj7cguQFjTOqLV6JUSbo=',
+      secretParams:
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAd/rq8//fR' +
+        '4RzhvN3G9KcKlQoj7cguQFjTOqLV6JUSbrURzeILsUmsymGJmHt3kpBJ2zosqp4ex' +
+        'sg+qwF1z6YdB/rxKnxKRLZZP/V0F7bERslYILy2lUh3Sh3iA98yO4CGfzjjFVo1SI' +
+        '7U8XApLeVNQHJo7nkflf/JyBrqPft5gEucbKW/h+S3OYjfQ5zl2Cpw3XrV7N6OKEu' +
+        'tLUWPHQuJx11A4xDPrmtAOnGy2NBxoOybDNlWipeNbn1WQJqOjMF7YA80oEm+5qnM' +
+        'kEYcFVqbYaSzPcMhg3mQ0SYfQpxYgSOJpwp9f/8EDnwJV4ISPBOo2CiaSqVfnd8Dw' +
+        'ZOc58gQA==',
+      publicParams:
+        'AHf66vP/30eEc4bzdxvSnCpUKI+3ILkBY0zqi1eiVEm6LnGylv4fk' +
+        'tzmI30Oc5dgqcN161ezejihLrS1Fjx0LieOJpwp9f/8EDnwJV4ISPBOo2CiaSqVfn' +
+        'd8DwZOc58gQA==',
+    });
+  });
+
+  it('should process groupv2 context deleteData', () => {
+    const out = check({
+      groupV2: {
+        masterKey: new Uint8Array(32),
+        revision: 1,
+        groupChange: new Uint8Array([4, 5, 6]),
+        deleteData: {
+          memberAcis: [ACI_BINARY_1],
+          terminate: null,
+        },
+      },
+    });
+
+    assert.deepStrictEqual(out.groupV2, {
+      masterKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      revision: 1,
+      groupChange: 'BAUG',
+      deleteData: {
+        memberAcis: [ACI_1],
+        terminate: undefined,
+      },
       id: 'd/rq8//fR4RzhvN3G9KcKlQoj7cguQFjTOqLV6JUSbo=',
       secretParams:
         'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAd/rq8//fR' +
@@ -481,6 +522,57 @@ describe('processDataMessage', () => {
     ]);
   });
 
+  it('should process contact, dropping excess numbers, emails and addresses', () => {
+    const count = MAX_CONTACT_FIELD_ENTRIES + 1;
+    const { Contact } = Proto.DataMessage;
+
+    const out = check({
+      contact: [
+        {
+          $unknown: [],
+          name: null,
+          number: Array.from({ length: count }, (_, i) => ({
+            $unknown: [],
+            value: `+1202555${i}`,
+            type: Contact.Phone.Type.HOME,
+            label: null,
+          })),
+          email: Array.from({ length: count }, (_, i) => ({
+            $unknown: [],
+            value: `${i}@example.com`,
+            type: Contact.Email.Type.HOME,
+            label: null,
+          })),
+          address: Array.from({ length: count }, (_, i) => ({
+            $unknown: [],
+            type: Contact.PostalAddress.Type.HOME,
+            label: null,
+            street: `${i} Main St`,
+            pobox: null,
+            neighborhood: null,
+            city: null,
+            region: null,
+            postcode: null,
+            country: null,
+          })),
+          avatar: null,
+          organization: 'Someone',
+          aciBinary: null,
+          note: null,
+          nickname: null,
+        },
+      ],
+    });
+
+    const [contact] = out.contact ?? [];
+    assert.lengthOf(contact?.number ?? [], MAX_CONTACT_FIELD_ENTRIES);
+    assert.lengthOf(contact?.email ?? [], MAX_CONTACT_FIELD_ENTRIES);
+    assert.lengthOf(contact?.address ?? [], MAX_CONTACT_FIELD_ENTRIES);
+    assert.strictEqual(contact?.number?.[0]?.value, '+12025550');
+    assert.strictEqual(contact?.email?.[0]?.value, '0@example.com');
+    assert.strictEqual(contact?.address?.[0]?.street, '0 Main St');
+  });
+
   it('should process preview, dropping second preview', () => {
     const out = check({
       preview: [
@@ -518,7 +610,7 @@ describe('processDataMessage', () => {
     assert.deepStrictEqual(
       check({
         reaction: {
-          emoji: Emoji.COOL,
+          emoji: Emoji.assertVariant('🆒'),
           remove: null,
           targetAuthorAci: null,
           targetAuthorAciBinary: ACI_BINARY_1,
@@ -526,7 +618,7 @@ describe('processDataMessage', () => {
         },
       }).reaction,
       {
-        emoji: Emoji.COOL,
+        emoji: Emoji.assertVariant('🆒'),
         remove: false,
         targetAuthorAci: ACI_1,
         targetTimestamp: TIMESTAMP,
@@ -536,7 +628,7 @@ describe('processDataMessage', () => {
     assert.deepStrictEqual(
       check({
         reaction: {
-          emoji: Emoji.COOL,
+          emoji: Emoji.assertVariant('🆒'),
           remove: true,
           targetAuthorAci: null,
           targetAuthorAciBinary: ACI_BINARY_1,
@@ -544,7 +636,7 @@ describe('processDataMessage', () => {
         },
       }).reaction,
       {
-        emoji: Emoji.COOL,
+        emoji: Emoji.assertVariant('🆒'),
         remove: true,
         targetAuthorAci: ACI_1,
         targetTimestamp: TIMESTAMP,
@@ -591,7 +683,7 @@ describe('processDataMessage', () => {
       packId: Bytes.toHex(STICKER_PACK_ID),
       packKey: Bytes.toBase64(STICKER_PACK_KEY),
       stickerId: 1,
-      emoji: Emoji.ONE_HUNDRED,
+      emoji: Emoji.assertVariant('💯'),
       data: PROCESSED_ATTACHMENT,
     });
   });

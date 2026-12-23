@@ -273,7 +273,7 @@ export function refreshDevices(): AsyncStateThunk<RefreshDevicesActionType> {
 export function startLinking(): AsyncStateThunk<
   UpdateWorkflowActionType | CancelWorkflowActionType
 > {
-  return async (dispatch, getState) => {
+  return async dispatch => {
     const logId = 'startLinking';
     log.info(logId);
 
@@ -302,14 +302,14 @@ export function startLinking(): AsyncStateThunk<
           break;
         case 'canceled':
           log.warn(`${logId}/promptOS: Canceled; clearing workflow`);
-          await cancelLinking()(dispatch, getState);
+          drop(dispatch(cancelLinking()));
           break;
         case 'unauthorized':
-          log.warn(`${logId}/promptOS: Not authorized; showing error`);
+          log.warn(`${logId}/promptOS: Not authorized; clearing workflow`);
           dispatch(updateWorkflow(errorWorkflow));
           break;
         case 'error':
-          log.warn(`${logId}/promptOS: Error; showing error`);
+          log.warn(`${logId}/promptOS: Error; clearing workflow`);
           dispatch(updateWorkflow(errorWorkflow));
           break;
         default:

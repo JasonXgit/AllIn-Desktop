@@ -85,8 +85,8 @@ const excludedFilesRegexp = RegExp(
     // Github workflows
     '^.github/.+',
 
-    // Installable local dependencies
-    '^packages/.+',
+    // Installable local dependencies (axo source is checked like ts/)
+    '^packages/(?!(axo|emoji)/src/).+',
 
     // Modules we trust
     '^node_modules/@react-aria/.+',
@@ -122,6 +122,8 @@ const excludedFilesRegexp = RegExp(
     '^node_modules/@humanwhocodes/config-array/.+',
     '^node_modules/@mixer/parallel-prettier/.+',
     '^node_modules/@eslint/.+',
+    '^node_modules/@signalapp/axo/.+',
+    '^node_modules/@signalapp/emoji/.+',
     '^node_modules/@signalapp/mock-server/.+',
     '^node_modules/@signalapp/mute-state-change/node_modules/prettier/.+',
     '^node_modules/@signalapp/clonefile/node_modules/prettier/.+',
@@ -380,6 +382,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
   let unusedExceptions = exceptions;
 
   const results: Array<ExceptionType> = [];
+  const resultLocations: Array<string> = [];
   let scannedCount = 0;
 
   await pMap(
@@ -409,7 +412,7 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
           return;
         }
 
-        lines.forEach((line: string) => {
+        lines.forEach((line: string, index: number) => {
           if (!rule.regex.test(line)) {
             return;
           }
@@ -441,6 +444,9 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
               updated: now.toJSON(),
               reasonDetail: '<optional>',
             });
+            resultLocations.push(
+              `${relativePath}:${index + 1}  ${rule.name} needs an exception`
+            );
           }
         });
       });
@@ -476,9 +482,18 @@ async function main(argv: ReadonlyArray<string>): Promise<void> {
     process.exit();
   }
 
-  console.log();
-  console.log('Questionable lines:');
-  console.log(JSON.stringify(sortExceptions(results), null, '  '));
+  if (results.length) {
+    console.log();
+    console.log('Questionable lines:');
+    for (const location of resultLocations.toSorted()) {
+      console.log(`  ${location}`);
+    }
+    console.log();
+    console.log(
+      `If they are safe, add these to ${relative(basePath, exceptionsPath)}:`
+    );
+    console.log(JSON.stringify(sortExceptions(results), null, '  '));
+  }
 
   if (unusedExceptions.length) {
     console.log();

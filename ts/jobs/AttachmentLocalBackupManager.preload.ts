@@ -11,15 +11,14 @@ import {
   doesAttachmentExist,
   getAbsoluteAttachmentPath as doGetAbsoluteAttachmentPath,
 } from '../util/migrations.preload.ts';
-import {
-  decryptAttachmentV2ToSink,
-  safeUnlink,
-} from '../AttachmentCrypto.node.ts';
+import { safeUnlink } from '../AttachmentCrypto.node.ts';
 import {
   getLocalBackupDirectoryForMediaName,
   getLocalBackupPathForMediaName,
 } from '../services/backups/util/localBackup.node.ts';
 import { redactGenericText } from '../util/privacy.node.ts';
+import { readAttachment } from '../util/readAttachment.dom.ts';
+import { toWritableStream } from '../util/writableStream.std.ts';
 import { getRandomBytes } from '../Crypto.node.ts';
 import { isFileDangerous } from '../util/isFileDangerous.std.ts';
 import * as Bytes from '../Bytes.std.ts';
@@ -30,7 +29,7 @@ export class AttachmentPermanentlyMissingError extends Error {}
 
 type RunAttachmentBackupJobDependenciesType = {
   getAbsoluteAttachmentPath: typeof doGetAbsoluteAttachmentPath;
-  decryptAttachmentV2ToSink: typeof decryptAttachmentV2ToSink;
+  readAttachment: typeof readAttachment;
 };
 
 export function getJobIdForLogging(
@@ -44,7 +43,7 @@ export async function runAttachmentBackupJob(
   backupsBaseDir: string,
   dependencies: RunAttachmentBackupJobDependenciesType = {
     getAbsoluteAttachmentPath: doGetAbsoluteAttachmentPath,
-    decryptAttachmentV2ToSink,
+    readAttachment,
   }
 ): Promise<void> {
   const { isPlaintextExport, mediaName } = job;
@@ -78,16 +77,12 @@ export async function runAttachmentBackupJob(
       ? `${destinationLocalBackupFilePath}.${extension}`
       : destinationLocalBackupFilePath;
     const outFileStream = createWriteStream(outPath);
-    await dependencies.decryptAttachmentV2ToSink(
-      {
-        ciphertextPath: sourceAttachmentPath,
-        idForLogging: 'AttachmentLocalBackupManager',
-        keysBase64: localKey,
-        size,
-        type: 'local',
-      },
-      outFileStream
-    );
+    await dependencies.readAttachment({
+      path,
+      localKey,
+      size,
+      sink: toWritableStream(outFileStream),
+    });
   } else {
     if (await exists(destinationLocalBackupFilePath)) {
       // File already backed up

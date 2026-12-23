@@ -56,6 +56,7 @@ import type {
   UnreadReminderConversationCandidate,
   UnreadReminderSummaryData,
 } from './server/unreadReminders.std.ts';
+import type { ProfileEtagType } from './server/profiles.std.ts';
 import type { AttachmentBackupJobType } from '../types/AttachmentBackup.std.ts';
 import type { AttachmentType } from '../types/Attachment.std.ts';
 import type { MediaItemMessageType } from '../types/MediaItem.std.ts';
@@ -82,7 +83,7 @@ import type {
 } from '../types/Megaphone.std.ts';
 import { sqlFragment, sqlId, sqlJoin } from './util.std.ts';
 import type { MIMEType } from '../types/MIME.std.ts';
-import type { Emoji } from '../axo/emoji.std.ts';
+import type { Emoji } from '@signalapp/emoji';
 import type {
   ReceivedTimestampMs,
   SentTimestampMs,
@@ -1118,6 +1119,7 @@ type ReadableInterface = {
   getAllHiddenStickerPacksActive: () => ReadonlyArray<HiddenStickerPackType>;
   getHiddenStickerPack: (packId: string) => HiddenStickerPackType | undefined;
   getKeyFromStickerPack: (packId: string) => string | undefined;
+  getProfileEtag: (conversationId: string) => ProfileEtagType | null;
 
   getRecentEmojis: (limit: number) => ReadonlyArray<Emoji.Parent>;
   getRecentGifs: (limit: number) => ReadonlyArray<GifType>;
@@ -1507,6 +1509,10 @@ type WritableInterface = {
     packId: string
   ) => { storageNeedsSync: boolean } | undefined;
   deleteHiddenStickerPack: (packId: string) => void;
+  setProfileEtag: (
+    conversationId: string,
+    profileEtag: ProfileEtagType | null
+  ) => void;
 
   updateEmojiUsage: (emoji: Emoji.Parent, lastUsedAt: number) => void;
 

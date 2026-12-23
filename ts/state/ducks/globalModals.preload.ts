@@ -36,6 +36,7 @@ import { useBoundActions } from '../../hooks/useBoundActions.std.ts';
 import { isGroupV1 } from '../../util/whatTypeOfConversation.dom.ts';
 import { sleep } from '../../util/sleep.std.ts';
 import { SECOND } from '../../util/durations/index.std.ts';
+import { maybeDeleteAttachmentFile } from '../../util/migrations.preload.ts';
 import { getGroupMigrationMembers } from '../../groups.preload.ts';
 import {
   MESSAGE_CHANGED,
@@ -81,6 +82,7 @@ import { pinReminderService } from '../../services/pinReminder.dom.ts';
 import { drop } from '../../util/drop.std.ts';
 import { showToast, type ToastActionType } from './toast.dom.ts';
 import { ToastType } from '../../types/Toast.std.ts';
+import { DataWriter } from '../../sql/Client.dom.ts';
 
 const log = createLogger('globalModals');
 
@@ -188,7 +190,10 @@ export type GlobalModalsStateType = ReadonlyDeep<{
   safetyNumberModalContactId?: string;
   stickerPackPreviewId?: string;
   tapToViewNotAvailableModalData: TapToViewNotAvailableModalData | null;
-  terminateGroupFailedModal: { conversationId: string } | null;
+  terminateGroupFailedModal: {
+    conversationId: string;
+    options?: { deleteData: boolean };
+  } | null;
   userNotFoundModalState?: UserNotFoundModalStateType;
 }>;
 
@@ -595,6 +600,7 @@ export type ShowTerminateGroupFailedModalActionType = ReadonlyDeep<{
   type: typeof SHOW_TERMINATE_GROUP_FAILED_MODAL;
   payload: {
     conversationId: string;
+    options?: { deleteData: boolean };
   };
 }>;
 
@@ -1067,11 +1073,62 @@ function toggleForwardMessagesModal(
       throw missingCaseError(payload.type);
     }
 
+    messageDrafts = await Promise.all(
+      messageDrafts.map(async draft => {
+        if (draft.attachments == null) {
+          return draft;
+        }
+        return {
+          ...draft,
+          attachments: await Promise.all(
+            draft.attachments.map(async attachment => {
+              if (attachment.path == null) {
+                return attachment;
+              }
+
+              return {
+                ...attachment,
+                reuseToken: await DataWriter.protectAttachmentPathFromDeletion({
+                  path: attachment.path,
+                }),
+              };
+            })
+          ),
+        };
+      })
+    );
+
     dispatch({
       type: TOGGLE_FORWARD_MESSAGES_MODAL,
       payload: { type: payload.type, messageDrafts, onForward },
     });
   };
+}
+
+async function releaseForwardMessagesAttachments(
+  props: ForwardMessagesPropsType | undefined
+): Promise<void> {
+  if (props == null) {
+    return;
+  }
+
+  await Promise.all(
+    props.messageDrafts.map(async draft => {
+      if (draft.attachments == null) {
+        return;
+      }
+
+      await Promise.all(
+        draft.attachments.map(async attachment => {
+          if (attachment.path == null) {
+            return;
+          }
+          await DataWriter.releaseAttachmentPathProtections(attachment);
+          await maybeDeleteAttachmentFile(attachment.path);
+        })
+      );
+    })
+  );
 }
 
 function showShareCallLinkViaSignal(
@@ -1467,12 +1524,14 @@ function hideLowDiskSpaceBackupImportModal(): HideLowDiskSpaceBackupImportModalA
 }
 
 function showTerminateGroupFailedModal(
-  conversationId: string
+  conversationId: string,
+  options?: { deleteData: boolean }
 ): ShowTerminateGroupFailedModalActionType {
   return {
     type: SHOW_TERMINATE_GROUP_FAILED_MODAL,
     payload: {
       conversationId,
+      options,
     },
   };
 }
@@ -1923,6 +1982,7 @@ export function reducer(
   }
 
   if (action.type === TOGGLE_FORWARD_MESSAGES_MODAL) {
+    drop(releaseForwardMessagesAttachments(state.forwardMessagesProps));
     return {
       ...state,
       forwardMessagesProps: action.payload,

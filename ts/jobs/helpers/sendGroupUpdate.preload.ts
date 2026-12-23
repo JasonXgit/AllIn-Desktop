@@ -24,6 +24,7 @@ import type {
 import { getUntrustedConversationServiceIds } from './getUntrustedConversationServiceIds.dom.ts';
 import { sendToGroup } from '../../util/sendToGroup.preload.ts';
 import { getValidRecipients } from './getValidRecipients.dom.ts';
+import { toAciObject } from '../../util/ServiceId.node.ts';
 
 function areAllInGroup(
   conversation: ConversationModel,
@@ -70,7 +71,12 @@ export async function sendGroupUpdate(
 
   log.info(`${logId}: starting with timestamp ${timestamp}`);
 
-  const { groupChangeBase64, recipients: jobRecipients, revision } = data;
+  const {
+    groupChangeBase64,
+    p2pGroupChangeOptions,
+    recipients: jobRecipients,
+    revision,
+  } = data;
 
   const recipients = getValidRecipients(jobRecipients, { log, logId });
 
@@ -110,6 +116,18 @@ export async function sendGroupUpdate(
     revision,
     members: recipients,
     groupChange,
+    p2pGroupChangeOptions: p2pGroupChangeOptions
+      ? {
+          deleteData: p2pGroupChangeOptions.deleteData
+            ? {
+                memberAcis: p2pGroupChangeOptions.deleteData.memberAcis.map(
+                  aci => toAciObject(aci).getRawUuidBytes()
+                ),
+                terminate: p2pGroupChangeOptions.deleteData.terminate ?? null,
+              }
+            : undefined,
+        }
+      : undefined,
   };
 
   // Note: in the lonely group scenario, we 'send' to zero recipients, then

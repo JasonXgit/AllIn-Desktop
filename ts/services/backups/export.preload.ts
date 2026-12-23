@@ -175,13 +175,17 @@ import {
 } from '../../util/Settings.dom.ts';
 import { KIBIBYTE } from '../../types/AttachmentSize.std.ts';
 import { itemStorage } from '../../textsecure/Storage.dom.ts';
+import {
+  getProfileAvatarPath,
+  getProfileAvatarUrl,
+} from '../../util/profileAvatarUrl.preload.ts';
 import { ChatFolderType } from '../../types/ChatFolder.std.ts';
 import { canIncludeExpiringMessageInBackup } from './util/expiration.std.ts';
 import type { PinnedMessage } from '../../types/PinnedMessage.std.ts';
 import type { ThemeType } from '../../util/preload.sandbox.ts';
 import { safeParseStrict } from '../../util/schemas.std.ts';
 import type { WithRequiredProperties } from '../../types/Util.std.ts';
-import type { Emoji } from '../../axo/emoji.std.ts';
+import type { Emoji } from '@signalapp/emoji';
 import { canHaveSharedName } from '../../util/getTitle.dom.ts';
 
 const { isNumber } = lodash;
@@ -993,6 +997,10 @@ export class BackupExportStream {
     const themeSetting = await window.Events.getThemeSetting();
     const appTheme = toAppTheme(themeSetting);
 
+    const avatar = itemStorage.get('avatarUrl');
+    const avatarUrl = avatar != null ? getProfileAvatarUrl(avatar) : null;
+    const avatarUrlPath = avatar != null ? getProfileAvatarPath(avatar) : null;
+
     return {
       profileKey: itemStorage.get('profileKey') ?? null,
       username,
@@ -1006,7 +1014,8 @@ export class BackupExportStream {
         : null,
       givenName: me.get('profileName') ?? null,
       familyName: me.get('profileFamilyName') ?? null,
-      avatarUrlPath: itemStorage.get('avatarUrl') ?? null,
+      avatarUrlPath,
+      avatarUrl,
       backupsSubscriberData,
       donationSubscriberData:
         Bytes.isNotEmpty(subscriberId) && currencyCode
@@ -1311,9 +1320,13 @@ export class BackupExportStream {
 
       strictAssert(recipientId != null, 'recipientId must exist');
 
-      const blockedItem = convo.serviceId
+      const blockedServiceId = convo.serviceId
         ? itemStorage.blocked.getBlockedServiceIds().get(convo.serviceId)
         : undefined;
+      const blockedE164 = convo.e164
+        ? itemStorage.blocked.getBlockedNumbers().get(convo.e164)
+        : undefined;
+      const blockedItem = blockedServiceId ?? blockedE164;
 
       return {
         id: recipientId,
@@ -1498,6 +1511,7 @@ export class BackupExportStream {
               announcementsOnly: convo.announcementsOnly === true,
               terminated: convo.terminated === true,
             },
+            deletedTombstone: convo.deleteData === true,
           },
         },
       };
@@ -3015,6 +3029,7 @@ export class BackupExportStream {
             groupMemberRemovedUpdate: {
               removerAci: from ? this.#aciToBytesOrNull(from) : null,
               removedAci: this.#aciToBytes(detail.aci),
+              deleteData: detail.deleteData ? detail.deleteData : null,
             },
           },
         });
@@ -3208,6 +3223,7 @@ export class BackupExportStream {
           update: {
             groupTerminateChangeUpdate: {
               updaterAci: from ? this.#aciToBytesOrNull(from) : null,
+              deleteData: detail.deleteData ? detail.deleteData : null,
             },
           },
         });

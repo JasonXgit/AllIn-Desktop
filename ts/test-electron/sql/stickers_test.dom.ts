@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { assert } from 'chai';
-import { Emoji } from '../../axo/emoji.std.ts';
+import { Emoji } from '@signalapp/emoji';
 
 import { DataReader, DataWriter } from '../../sql/Client.dom.ts';
 import { STICKER_PACK_DEFAULTS } from '../../sql/Interface.std.ts';

@@ -7,6 +7,14 @@ import {
   signalservice as SignalService,
   migrations as Migrations,
   allin_gv as AllInGoogleVoice,
+  signaldesktop as SignalDesktop,
 } from './compiled.std.js';
 
-export { Backups, SignalService, Signal, Migrations, AllInGoogleVoice };
+export {
+  Backups,
+  SignalService,
+  Signal,
+  Migrations,
+  AllInGoogleVoice,
+  SignalDesktop,
+};

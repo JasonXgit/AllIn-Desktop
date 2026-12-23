@@ -29,7 +29,7 @@ import { noopAction, type NoopActionType } from './noop.std.ts';
 import type { BoundActionCreatorsMapObject } from '../../hooks/useBoundActions.std.ts';
 import { useBoundActions } from '../../hooks/useBoundActions.std.ts';
 import { strictAssert } from '../../util/assert.std.ts';
-import type { Emoji } from '../../axo/emoji.std.ts';
+import type { Emoji } from '@signalapp/emoji';
 import { getFavorites, getPacks } from '../selectors/stickers.std.ts';
 import type { AsyncStateThunk } from '../types.std.ts';
 import { createLogger } from '../../logging/log.std.ts';
@@ -384,8 +384,12 @@ async function doUninstallStickerPack(
   {
     actionSource,
     uninstalledAt = Date.now(),
-  }: { actionSource: ActionSourceType; uninstalledAt?: number }
+  }: {
+    actionSource: ActionSourceType;
+    uninstalledAt?: number;
+  }
 ): Promise<UninstallStickerPackPayloadType> {
+  // uninstallStickerPack() moves the pack to status downloaded
   const changed = await DataWriter.uninstallStickerPack(packId, uninstalledAt);
 
   // If there are no more references, it should be removed
@@ -600,20 +604,12 @@ function markStickerPackAsHidden(
   return async (dispatch, getState) => {
     if (markAsHidden) {
       const packs = getPacks(getState());
-      if (packs[packId]?.status === 'installed') {
-        const { key } = packs[packId];
-        const uninstallResult = await doUninstallStickerPack(packId, key, {
-          actionSource: 'ui',
-        });
-        dispatch({
-          type: 'stickers/UNINSTALL_STICKER_PACK_FULFILLED',
-          payload: uninstallResult,
-        });
-      }
+      const pack = packs[packId];
 
       const localHiddenPack = await DataReader.getHiddenStickerPack(packId);
       const packKey =
         localHiddenPack?.packKey ??
+        pack?.key ??
         (await DataReader.getKeyFromStickerPack(packId));
       if (!packKey) {
         log.error(`${logId}: Sticker pack key missing`);
@@ -644,6 +640,19 @@ function markStickerPackAsHidden(
         await DataWriter.createHiddenStickerPack(hiddenPack);
       }
 
+      // It is important to uninstall after the hidden pack record is added
+      // otherwise uninstall may result in deleting the sticker pack too early
+      if (pack?.status === 'installed') {
+        const { key } = pack;
+        const uninstallResult = await doUninstallStickerPack(packId, key, {
+          actionSource: 'ui',
+        });
+        dispatch({
+          type: 'stickers/UNINSTALL_STICKER_PACK_FULFILLED',
+          payload: uninstallResult,
+        });
+      }
+
       dispatch({
         type: 'stickers/HIDDEN_PACK_ADDED',
         payload: packId,
@@ -658,6 +667,10 @@ function markStickerPackAsHidden(
       );
     } else {
       const unhideResult = await maybeUnhideStickerPack(packId);
+
+      // If there are no more references, it should be removed
+      await maybeDeletePack(packId);
+
       if (unhideResult?.storageNeedsSync) {
         runStorageServiceUploadJob({ reason: 'markPackAsHidden(false)' });
       }
@@ -666,7 +679,6 @@ function markStickerPackAsHidden(
         type: 'stickers/HIDDEN_PACK_REMOVED',
         payload: packId,
       });
-      dispatch(showToast({ toastType: ToastType.StickerPackUnhidden }));
     }
   };
 }

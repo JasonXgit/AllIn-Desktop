@@ -5,6 +5,7 @@ import type {
   AudioDevice,
   AudioDeviceList,
   CallId,
+  CallSettings,
   CallSummary,
   DeviceId,
   GroupCallObserver,
@@ -75,7 +76,6 @@ import type {
 import type { ConversationType } from '../state/ducks/conversations.preload.ts';
 import { getConversationCallMode } from '../util/getConversationCallMode.std.ts';
 import { isMe } from '../util/whatTypeOfConversation.dom.ts';
-import { getAbsoluteTempPath } from '../util/migrations.preload.ts';
 import { isKnownProtoEnumMember } from '../util/isKnownProtoEnumMember.std.ts';
 import type {
   AvailableIODevicesType,
@@ -2875,7 +2875,7 @@ class CallingClass {
       window.IPC.showScreenShare(source?.name);
 
       let url: string;
-      let absolutePath: string | undefined;
+      let tempPath: string | undefined;
 
       if (
         call instanceof GroupCall &&
@@ -2890,21 +2890,19 @@ class CallingClass {
           { saveToDisk }
         );
         url = result.url;
-        absolutePath = result.path
-          ? getAbsoluteTempPath(result.path)
-          : undefined;
+        tempPath = result.path;
       } else {
         const conversation = window.ConversationController.get(conversationId);
         strictAssert(conversation, 'setPresenting: conversation not found');
 
         const result = await conversation.getAvatarOrIdenticon();
         url = result.url;
-        absolutePath = result.absolutePath;
+        tempPath = result.tempPath;
       }
 
       notificationService.rawNotify({
         conversationId,
-        iconAbsolutePath: absolutePath ?? null,
+        iconTempPath: tempPath ?? null,
         iconUrl: url,
         body: i18n('icu:calling__presenting--notification-body'),
         type: NotificationType.IsPresenting,
@@ -2967,11 +2965,11 @@ class CallingClass {
         'showPresentingReconnectingNotification: conversation not found'
       );
 
-      const { url, absolutePath } = await conversation.getAvatarOrIdenticon();
+      const { url, tempPath } = await conversation.getAvatarOrIdenticon();
 
       notificationService.rawNotify({
         conversationId,
-        iconAbsolutePath: absolutePath ?? null,
+        iconTempPath: tempPath ?? null,
         iconUrl: url,
         body: i18n('icu:calling__presenting--reconnecting--notification-body'),
         type: NotificationType.IsPresenting,
@@ -4443,7 +4441,7 @@ class CallingClass {
     // If the peer is not a Signal Connection, force IP hiding.
     const isContactUntrusted = !isSignalConnection(conversation.attributes);
 
-    const callSettings = {
+    const callSettings: CallSettings = {
       iceServers,
       hideIp: shouldRelayCalls || isContactUntrusted,
       dataMode: DataMode.Normal,
@@ -4451,7 +4449,7 @@ class CallingClass {
       dredDuration: config.dredDuration,
       enableVp9Encode: config.enableVp9Encode,
       enableVp9Decode: config.enableVp9Decode,
-      callStatsIntervalSecs: config.callStatsIntervalSecs,
+      statsIntervalSecs: config.callStatsIntervalSecs,
     };
 
     log.info('CallingClass.handleStartCall(): Proceeding');
@@ -4670,7 +4668,7 @@ class CallingClass {
     let notificationTitle: string;
     let notificationMessage: string;
     let url: string | undefined;
-    let absolutePath: string | undefined;
+    let tempPath: string | undefined;
 
     switch (notificationService.getNotificationSetting()) {
       case NotificationSetting.Off: {
@@ -4694,14 +4692,14 @@ class CallingClass {
           : i18n('icu:calling__call-notification__started-by-someone');
         const iconData = await conversation.getAvatarOrIdenticon();
         url = iconData.url;
-        absolutePath = iconData.absolutePath;
+        tempPath = iconData.tempPath;
         break;
       }
     }
 
     notificationService.rawNotify({
       conversationId: conversation.id,
-      iconAbsolutePath: absolutePath ?? null,
+      iconTempPath: tempPath ?? null,
       iconUrl: url ?? null,
       body: notificationMessage,
       type: NotificationType.IncomingGroupCall,
@@ -4727,7 +4725,7 @@ class CallingClass {
 
     let notificationTitle: string;
     let url: string | undefined;
-    let absolutePath: string | undefined;
+    let tempPath: string | undefined;
 
     const notificationSetting = notificationService.getNotificationSetting();
     switch (notificationSetting) {
@@ -4744,7 +4742,7 @@ class CallingClass {
 
         const iconData = await conversation.getAvatarOrIdenticon();
         url = iconData.url;
-        absolutePath = iconData.absolutePath;
+        tempPath = iconData.tempPath;
         break;
       }
       default: {
@@ -4757,7 +4755,7 @@ class CallingClass {
     notificationService.rawNotify({
       conversationId,
       title: notificationTitle,
-      iconAbsolutePath: absolutePath ?? null,
+      iconTempPath: tempPath ?? null,
       iconUrl: url ?? null,
       body: isVideoCall
         ? i18n('icu:incomingVideoCall')
