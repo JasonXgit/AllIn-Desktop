@@ -442,6 +442,97 @@ async function command(
   await call(section, server, 'POST', '/command', body);
 }
 
+/** Where a tag for [current] goes: movies and shows carry it themselves, music on the artist. */
+function tagTarget(
+  current: MediaItem,
+  raw: Json
+): { path: string; idsField: string; id: number } | undefined {
+  const [path, idsField, id] = {
+    movie: ['/movie', 'movieIds', current.libraryId ?? libraryId(raw)] as const,
+    series: ['/series', 'seriesIds', current.libraryId ?? libraryId(raw)] as const,
+    artist: ['/artist', 'artistIds', current.libraryId ?? libraryId(raw)] as const,
+    album: [
+      '/artist',
+      'artistIds',
+      num(raw.artistId) ?? libraryId(obj(raw.artist) ?? {}),
+    ] as const,
+  }[current.type];
+  return id ? { path, idsField, id } : undefined;
+}
+
+async function findTag(
+  section: MediaSection,
+  server: MediaServer,
+  label: string
+): Promise<number | undefined> {
+  const tags = arr(await call(section, server, 'GET', '/tag')).map(obj);
+  return num(tags.find(t => str(t?.label) === label)?.id);
+}
+
+function trackLabel(requester: string | undefined): string {
+  const digits = (requester ?? '').replace(/\D/g, '');
+  if (digits.length < 8) {
+    throw new MediaError('This computer doesn\u2019t know your Signal number, so it can\u2019t track.');
+  }
+  return `track-${digits}`;
+}
+
+/** Whether [requester] tracks [current] (music: its artist). */
+export async function isTracked(
+  server: MediaServer,
+  current: MediaItem,
+  requester: string | undefined
+): Promise<boolean> {
+  const label = trackLabel(requester);
+  const target = tagTarget(current, obj(current.raw) ?? {});
+  if (!target) {
+    return false;
+  }
+  const tagId = await findTag(current.section, server, label);
+  if (!tagId) {
+    return false;
+  }
+  const record = obj(
+    await call(current.section, server, 'GET', `${target.path}/${target.id}`)
+  );
+  return arr(record?.tags).includes(tagId);
+}
+
+/**
+ * Starts or stops tracking [current] with a "track-<phone digits>" tag: media-notify then sends a Signal message
+ * every time something new (episodes, albums, a better copy of a movie) arrives. Unlike the request tag, errors show.
+ */
+export async function track(
+  server: MediaServer,
+  current: MediaItem,
+  on: boolean,
+  requester: string | undefined
+): Promise<boolean> {
+  const { section } = current;
+  const label = trackLabel(requester);
+  const target = tagTarget(current, obj(current.raw) ?? {});
+  if (!target) {
+    throw new MediaError('It isn\u2019t on the request list yet.');
+  }
+  let tagId = await findTag(section, server, label);
+  if (!tagId && on) {
+    tagId = num(obj(await call(section, server, 'POST', '/tag', { label }))?.id);
+  }
+  if (tagId) {
+    await call(section, server, 'PUT', `${target.path}/editor`, {
+      [target.idsField]: [target.id],
+      tags: [tagId],
+      applyTags: on ? 'add' : 'remove',
+    });
+  }
+  // Read it back, so the button never claims something the server didn't do.
+  const now = await isTracked(server, current, requester);
+  if (now !== on) {
+    throw new MediaError(`${host(section)} didn\u2019t save it. Try again later.`);
+  }
+  return now;
+}
+
 /**
  * Marks [current] on its server with a "req-<phone digits>" tag for whoever asked for it, so the family's
  * media-notify service (server-mini) can send them a Signal message from Jarvis when it lands in the library.
@@ -728,7 +819,7 @@ async function queueProgress(
   return result;
 }
 
-/** What [requester] asked for on this server (items tagged "req-<their phone digits>"). */
+/** What [requester] asked for or tracks on this server (tagged "req-" or "track-<their phone digits>"). */
 export async function myRequests(
   section: MediaSection,
   server: MediaServer,
@@ -739,13 +830,20 @@ export async function myRequests(
     return [];
   }
   const tags = arr(await call(section, server, 'GET', '/tag')).map(obj);
-  const tagId = num(tags.find(t => str(t?.label) === `req-${digits}`)?.id);
-  if (!tagId) {
+  const paths = REQUEST_PATHS[section];
+  const tagged = async (label: string): Promise<Array<number>> => {
+    const tagId = num(tags.find(t => str(t?.label) === label)?.id);
+    if (!tagId) {
+      return [];
+    }
+    const detail = obj(await call(section, server, 'GET', `/tag/detail/${tagId}`));
+    return arr(detail?.[paths.ids]).map(num).filter((n): n is number => n !== undefined);
+  };
+  const tracked = new Set(await tagged(`track-${digits}`));
+  const ids = [...new Set([...(await tagged(`req-${digits}`)), ...tracked])];
+  if (!ids.length) {
     return [];
   }
-  const paths = REQUEST_PATHS[section];
-  const detail = obj(await call(section, server, 'GET', `/tag/detail/${tagId}`));
-  const ids = arr(detail?.[paths.ids]).map(num).filter((n): n is number => n !== undefined);
   const progress = await queueProgress(section, server);
   const entries = await Promise.all(
     ids.map(async (id): Promise<RequestEntry | undefined> => {
@@ -776,6 +874,9 @@ export async function myRequests(
         statusText = `${got}, still getting the rest`;
       } else {
         statusText = 'Still getting it (looking for a copy)';
+      }
+      if (tracked.has(id)) {
+        statusText += ' · Tracking';
       }
       return {
         key: `${section}:${id}`,

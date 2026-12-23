@@ -53,6 +53,8 @@ import {
   checkKey as mediaCheckKey,
   details as mediaDetails,
   image as mediaImage,
+  isTracked as mediaIsTracked,
+  track as mediaSetTracked,
   search as mediaSearch,
   searchNow as mediaSearchNow,
 } from './MediaApi.main.ts';
@@ -64,6 +66,8 @@ import {
 import {
   bookFileName,
   bookFileUrl,
+  bookRecord,
+  bookState,
   bookStatuses,
   requestBook,
   searchBooks,
@@ -501,6 +505,21 @@ export function initAllIn({
         typeof requester === 'string' ? requester : undefined
       );
     },
+    async mediaTracked(item, requester) {
+      return mediaIsTracked(
+        mediaServer(item.section),
+        item,
+        typeof requester === 'string' ? requester : undefined
+      );
+    },
+    async mediaTrack(item, on, requester) {
+      return mediaSetTracked(
+        mediaServer(item.section),
+        item,
+        on,
+        typeof requester === 'string' ? requester : undefined
+      );
+    },
     async mediaSearchNow(item, requester) {
       return mediaSearchNow(
         mediaServer(item.section),
@@ -515,11 +534,30 @@ export function initAllIn({
       requireMediaAllowed();
       return searchBooks(mediaFetch, String(term), String(format || 'epub'), String(language || 'en'));
     },
-    async booksRequest(release) {
+    async booksState(release) {
       requireMediaAllowed();
-      const request = await requestBook(mediaFetch, release);
+      return bookState(mediaFetch, release.sourceId);
+    },
+    async booksRequest(release, requester) {
+      requireMediaAllowed();
+      const before = await bookState(mediaFetch, release.sourceId).catch(() => undefined);
+      const have = before?.state === 'complete';
+      // Something we have isn't downloaded again; it only goes on this computer's list.
+      const { request, already } = have
+        ? { request: bookRecord(release), already: true }
+        : await requestBook(
+            mediaFetch,
+            release,
+            typeof requester === 'string' ? requester : undefined
+          );
       const others = getSettings().bookRequests.filter(b => b.id !== request.id);
       updateSettings({ bookRequests: [request, ...others].slice(0, 200) });
+      if (!already) {
+        return 'Asked for it. It usually arrives in a few minutes: see Requests.';
+      }
+      return have
+        ? 'It’s already in the library. You can download it under Requests.'
+        : 'It’s already on its way. Jarvis sends you a Signal message when it’s there.';
     },
     async mediaRequests(requester) {
       requireMediaAllowed();

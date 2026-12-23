@@ -36,7 +36,8 @@ async function call(
   fetchFn: SessionFetch,
   method: 'GET' | 'POST',
   path: string,
-  body?: unknown
+  body?: unknown,
+  headers?: Record<string, string>
 ): Promise<unknown> {
   let response: Response;
   try {
@@ -45,6 +46,7 @@ async function call(
       headers: {
         Accept: 'application/json',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...headers,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: 'manual',
@@ -131,11 +133,16 @@ export async function searchBooks(
     );
 }
 
-/** Asks Shelfmark to fetch [release] into the library. Returns what to remember. */
+/**
+ * Asks Shelfmark to fetch [release] into the library. The gate in front of Shelfmark reads X-Ohana-Requester (this
+ * account's Signal number) and has Jarvis tell them when the book is there; that also works for a book somebody
+ * already asked for ([already]), which Shelfmark itself refuses.
+ */
 export async function requestBook(
   fetchFn: SessionFetch,
-  release: BookRelease
-): Promise<BookRequest> {
+  release: BookRelease,
+  requester?: string
+): Promise<{ request: BookRequest; already: boolean }> {
   const body: Json = {
     ...(obj(release.raw) ?? {}),
     title: release.title,
@@ -144,14 +151,23 @@ export async function requestBook(
   if (release.author) {
     body.author = release.author;
   }
-  await call(fetchFn, 'POST', '/api/releases/download', body);
-  return {
-    id: release.sourceId,
-    title: release.title,
-    author: release.author,
-    format: release.format,
-    requestedAt: Date.now(),
-  };
+  const digits = (requester ?? '').replace(/\D/g, '');
+  let already = false;
+  try {
+    await call(
+      fetchFn,
+      'POST',
+      '/api/releases/download',
+      body,
+      digits.length >= 8 ? { 'X-Ohana-Requester': digits } : undefined
+    );
+  } catch (error) {
+    if (!(error instanceof MediaError) || !/already in (the )?(download )?queue/i.test(error.message)) {
+      throw error;
+    }
+    already = true;
+  }
+  return { already, request: bookRecord(release) };
 }
 
 /** Shelfmark's download states by id (queued, resolving, locating, downloading, complete, error, cancelled). */
@@ -171,6 +187,34 @@ export async function bookStatuses(
     }
   }
   return result;
+}
+
+/**
+ * Shelfmark's state of one file, also when it finished long ago: the snapshot adds its last 200 downloads, which
+ * /api/status forgets after an hour. undefined = nobody asked for it lately.
+ */
+export async function bookState(
+  fetchFn: SessionFetch,
+  id: string
+): Promise<BookStatus | undefined> {
+  const snapshot = obj(await call(fetchFn, 'GET', '/api/activity/snapshot'));
+  for (const [state, group] of Object.entries(obj(snapshot?.status) ?? {})) {
+    const task = obj(obj(group)?.[id]);
+    if (task) {
+      return { state, progress: undefined, message: str(task.status_message) };
+    }
+  }
+  return undefined;
+}
+
+export function bookRecord(release: BookRelease): BookRequest {
+  return {
+    id: release.sourceId,
+    title: release.title,
+    author: release.author,
+    format: release.format,
+    requestedAt: Date.now(),
+  };
 }
 
 export function bookFileUrl(id: string): string {

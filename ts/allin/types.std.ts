@@ -225,6 +225,10 @@ export type AllInApi = {
   /** Adds it to the request list with the server's default settings; [search] also starts looking for it now. */
   /** [requester]: this account's phone number, so Jarvis can tell them on Signal when it's in the library. */
   mediaAdd(item: MediaItem, search: boolean, requester?: string): Promise<MediaItem>;
+  /** Whether [requester] tracks this item (music: its artist). */
+  mediaTracked(item: MediaItem, requester?: string): Promise<boolean>;
+  /** Starts or stops tracking: Jarvis sends [requester] a Signal message each time it's updated in the library. */
+  mediaTrack(item: MediaItem, on: boolean, requester?: string): Promise<boolean>;
   /** Starts looking for something already on the request list. */
   mediaSearchNow(item: MediaItem, requester?: string): Promise<void>;
   /** A data: URL for a poster (the window can't load pictures from other sites itself). */
@@ -232,7 +236,10 @@ export type AllInApi = {
   /** Books: searches LibGen through Shelfmark ([language] 'any' = every language). */
   booksSearch(term: string, format: string, language: string): Promise<Array<BookRelease>>;
   /** Books: asks Shelfmark for [release] and remembers it on this computer. */
-  booksRequest(release: BookRelease): Promise<void>;
+  /** [requester] gets a Signal message when it's there. Resolves with what to tell them. */
+  booksRequest(release: BookRelease, requester?: string): Promise<string>;
+  /** Shelfmark's state of this file: undefined when nobody asked for it lately. */
+  booksState(release: BookRelease): Promise<BookStatus | undefined>;
   /** Everything [requester] (this account's phone number) asked for, plus this computer's books; newest first. */
   mediaRequests(requester?: string): Promise<Array<RequestEntry>>;
   /** The files of a request that are ready to download. */

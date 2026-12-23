@@ -14,6 +14,7 @@ import classNames from 'classnames';
 import { itemStorage } from '../textsecure/Storage.dom.ts';
 import type {
   BookRelease,
+  BookStatus,
   MediaItem,
   MediaSection,
   MediaStatus,
@@ -168,6 +169,12 @@ export function MediaPane(): JSX.Element {
   const [bookResults, setBookResults] = useState<ReadonlyArray<BookRelease> | undefined>();
   const [bookSearchedFor, setBookSearchedFor] = useState('');
   const [selectedBook, setSelectedBook] = useState<BookRelease | undefined>();
+  const [bookState, setBookState] = useState<BookStatus | undefined>();
+  /** The book asked for or tracked just now; the message comes once, so there is nothing to stop. */
+  const [askedBookId, setAskedBookId] = useState<string | undefined>();
+  const bookAsked = selectedBook !== undefined && askedBookId === selectedBook.sourceId;
+  /** Whether this person tracks the open item; undefined while unknown. */
+  const [tracked, setTracked] = useState<boolean | undefined>();
 
   const [showRequests, setShowRequests] = useState(false);
   const [requests, setRequests] = useState<ReadonlyArray<RequestEntry> | undefined>();
@@ -184,6 +191,52 @@ export function MediaPane(): JSX.Element {
   useEffect(() => {
     input.current?.focus();
   }, [tab, selected]);
+
+  // Looked up again when another item opens, or when the open one lands on the list.
+  const selectedKey = selected?.key;
+  const selectedId = selected?.libraryId;
+  useEffect(() => {
+    let live = true;
+    setTracked(undefined);
+    if (selected && selectedId) {
+      api()
+        .mediaTracked(selected, requester())
+        .then(on => {
+          if (live) {
+            setTracked(on);
+          }
+        })
+        .catch(() => {
+          // Tracking something twice does no harm, so the button stays usable.
+          if (live) {
+            setTracked(false);
+            setError('Couldn’t check whether you already track this.');
+          }
+        });
+    }
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKey, selectedId]);
+
+  useEffect(() => {
+    let live = true;
+    setBookState(undefined);
+    if (selectedBook) {
+      api()
+        .booksState(selectedBook)
+        .then(state => {
+          if (live) {
+            setBookState(state);
+          }
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      live = false;
+    };
+  }, [selectedBook]);
 
   const section = tab === 'books' ? undefined : tab;
   const current = section ? sections[section] : undefined;
@@ -275,8 +328,8 @@ export function MediaPane(): JSX.Element {
     setBusy(true);
     setError(undefined);
     try {
-      await api().booksRequest(book);
-      setError('Asked for it. It usually arrives in a few minutes: see Requests.');
+      setError(await api().booksRequest(book, requester()));
+      setAskedBookId(book.sourceId);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -363,8 +416,8 @@ export function MediaPane(): JSX.Element {
             {!openRequest && (
               <>
                 <div className="AllInMedia__requestsIntro">
-                  Movies, shows and music you asked for in Ohana Messenger, and
-                  books asked for on this computer.
+                  Movies, shows and music you asked for or track in Ohana
+                  Messenger, and books asked for on this computer.
                   <button
                     type="button"
                     className="AllInSettings__link"
@@ -376,7 +429,7 @@ export function MediaPane(): JSX.Element {
                 </div>
                 {requests?.length === 0 && (
                   <div className="AllInMedia__note">
-                    Nothing requested yet. Search in Movies, TV Shows, Music or
+                    Nothing requested or tracked yet. Search in Movies, TV Shows, Music or
                     Books and ask for something.
                   </div>
                 )}
@@ -613,19 +666,29 @@ export function MediaPane(): JSX.Element {
                   <div className="AllInMedia__subtitle">{selectedBook.author}</div>
                 )}
                 <div className="AllInMedia__subtitle">{bookLine(selectedBook)}</div>
+                {bookLabel(bookState) && (
+                  <div
+                    className={classNames('AllInMedia__state', {
+                      'AllInMedia__state--have': bookState?.state === 'complete',
+                    })}
+                  >
+                    {bookLabel(bookState)}
+                  </div>
+                )}
                 <div className="AllInMedia__actions">
                   <button
                     type="button"
                     className="AllInTab__button"
-                    disabled={busy}
+                    disabled={busy || bookAsked}
                     onClick={() => void requestBook(selectedBook)}
                   >
-                    Get this one
+                    {bookAsked ? '✓ Done' : bookButton(bookState)}
                   </button>
                 </div>
                 <p>
                   It goes into the family book library, and shows up under
-                  Requests, where you can download it.
+                  Requests, where you can download it. Jarvis sends you a
+                  Signal message when it’s there.
                 </p>
               </div>
             </>
@@ -666,6 +729,17 @@ export function MediaPane(): JSX.Element {
             <Detail
               item={selected}
               busy={busy}
+              tracked={tracked}
+              onTrack={on =>
+                act(
+                  async () => {
+                    setTracked(await api().mediaTrack(selected, on, requester()));
+                  },
+                  on
+                    ? 'Tracking it. Jarvis sends you a Signal message when it’s updated.'
+                    : 'You no longer track it.'
+                )
+              }
               onBack={() => {
                 setSelected(undefined);
                 setError(undefined);
@@ -725,15 +799,48 @@ export function MediaPane(): JSX.Element {
   );
 }
 
+/** What Shelfmark says about a book somebody already asked for. */
+function bookLabel(status: BookStatus | undefined): string | undefined {
+  switch (status?.state) {
+    case undefined:
+    case 'error':
+    case 'cancelled':
+      return undefined;
+    case 'complete':
+      return '✓ We have it';
+    default:
+      return 'Already asked for, on its way';
+  }
+}
+
+function bookButton(status: BookStatus | undefined): string {
+  if (status?.state === 'complete') {
+    return 'Add to my requests';
+  }
+  return bookLabel(status) ? 'Track' : 'Get this one';
+}
+
+/** What tracking brings for this kind of item. */
+const TRACK_NOTE: Readonly<Record<MediaItem['type'], string>> = {
+  movie: 'Track: a Signal message when it arrives or a better copy replaces it.',
+  series: 'Track: a Signal message each time new episodes arrive.',
+  artist: 'Track: a Signal message each time new music by this artist arrives.',
+  album: 'Track: a Signal message each time new music by this artist arrives.',
+};
+
 function Detail({
   item,
   busy,
+  tracked,
+  onTrack,
   onBack,
   onAdd,
   onSearchNow,
 }: {
   item: MediaItem;
   busy: boolean;
+  tracked: boolean | undefined;
+  onTrack: (on: boolean) => void;
   onBack: () => void;
   onAdd: (searchNow: boolean) => void;
   onSearchNow: () => void;
@@ -792,7 +899,20 @@ function Detail({
                 Search now
               </button>
             )}
+            {item.libraryId && item.state !== 'none' && (
+              <button
+                type="button"
+                className="AllInMedia__secondary"
+                disabled={busy || tracked === undefined}
+                onClick={() => onTrack(!tracked)}
+              >
+                {tracked ? '✓ Tracking (stop)' : 'Track'}
+              </button>
+            )}
           </div>
+          {item.libraryId && item.state !== 'none' && (
+            <div className="AllInMedia__subtitle">{TRACK_NOTE[item.type]}</div>
+          )}
 
           <p>{item.overview || 'No synopsis available.'}</p>
         </div>
