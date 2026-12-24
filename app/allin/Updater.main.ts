@@ -9,7 +9,7 @@
 // the installer is downloaded, checked against GitHub's SHA-256, and installed on the user's say-so.
 
 import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { readdir, rm, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,6 +46,58 @@ function buildOf(tag: string | undefined): number {
   return match ? Number(match[1]) : 0;
 }
 
+type Asset = NonNullable<Release['assets']>[number];
+
+function installerPath(build: number): string {
+  return join(tmpdir(), `AllIn-update-${build}.exe`);
+}
+
+/** Removes downloaded installers; each is a few hundred MB. */
+async function deleteInstallers(): Promise<void> {
+  try {
+    const names = await readdir(tmpdir());
+    await Promise.all(
+      names
+        .filter(name => /^AllIn-update-\d+\.exe$/.test(name))
+        .map(name =>
+          rm(join(tmpdir(), name), { force: true }).catch(error =>
+            log.warn(`Could not delete ${name}`, error)
+          )
+        )
+    );
+  } catch (error) {
+    log.warn('Could not delete old installers', error);
+  }
+}
+
+/** Downloads and checks the installer; returns where it is. (On its own, so its bytes are freed afterwards.) */
+async function downloadInstaller(
+  asset: Asset,
+  build: number
+): Promise<string | undefined> {
+  if (!asset.browser_download_url) {
+    return undefined;
+  }
+  if (!asset.digest?.startsWith('sha256:')) {
+    log.warn('GitHub gave no SHA-256 for the installer, ignoring it');
+    return undefined;
+  }
+  const download = await fetch(asset.browser_download_url);
+  if (!download.ok) {
+    log.warn(`Download failed: ${download.status}`);
+    return undefined;
+  }
+  const bytes = Buffer.from(await download.arrayBuffer());
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  if (asset.digest !== `sha256:${sha256}`) {
+    log.warn('Downloaded installer does not match GitHub, ignoring it');
+    return undefined;
+  }
+  const installer = installerPath(build);
+  await writeFile(installer, bytes);
+  return installer;
+}
+
 async function check(getMainWindow: () => BrowserWindow | undefined) {
   const installed = currentBuild();
   if (busy || installed === 0 || !app.isPackaged) {
@@ -71,19 +123,10 @@ async function check(getMainWindow: () => BrowserWindow | undefined) {
     }
 
     log.info(`Build ${latest} is available (installed: ${installed}); downloading`);
-    const download = await fetch(asset.browser_download_url);
-    if (!download.ok) {
-      log.warn(`Download failed: ${download.status}`);
+    const installer = await downloadInstaller(asset, latest);
+    if (!installer) {
       return;
     }
-    const bytes = Buffer.from(await download.arrayBuffer());
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
-    if (asset.digest && asset.digest !== `sha256:${sha256}`) {
-      log.warn('Downloaded installer does not match GitHub, ignoring it');
-      return;
-    }
-    const installer = join(tmpdir(), `AllIn-update-${latest}.exe`);
-    await writeFile(installer, bytes);
 
     const window = getMainWindow();
     const options = {
@@ -105,6 +148,7 @@ async function check(getMainWindow: () => BrowserWindow | undefined) {
       : await dialog.showMessageBox(options);
     if (choice !== 0) {
       declinedBuild = latest;
+      await deleteInstallers();
       return;
     }
 
@@ -126,6 +170,8 @@ export function startUpdater(
   getMainWindow: () => BrowserWindow | undefined
 ): void {
   log.info(`AllIn build ${currentBuild() || 'unknown'}`);
+  // Left by the update that started this copy, or by one that never got an answer.
+  void deleteInstallers();
   setTimeout(() => void check(getMainWindow), FIRST_CHECK_MS);
   setInterval(() => void check(getMainWindow), CHECK_EVERY_MS);
 }

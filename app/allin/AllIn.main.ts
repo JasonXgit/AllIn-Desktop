@@ -219,6 +219,8 @@ function requireMediaAllowed(): void {
 /** Only the family's own file hosts are downloaded from. */
 const DOWNLOAD_HOSTS = new Set(['files.jason.ky', 'books2.jason.ky']);
 
+let mediaDownloadStart: Promise<unknown> = Promise.resolve();
+
 function safeFileName(name: string): string {
   return (
     name
@@ -314,8 +316,10 @@ export function initAllIn({
       await markRead(threadId);
       requestCheck();
     },
-    async gvSend(threadId, recipients, text, jpeg) {
-      const transactionId = newTransactionId();
+    async gvSend(threadId, recipients, text, jpeg, retryId) {
+      const transactionId = Number.isSafeInteger(retryId)
+        ? retryId
+        : newTransactionId();
       const signature = await sign(threadId, [...recipients], String(transactionId));
       if (!signature) {
         log.warn('Sending without a signature');
@@ -647,7 +651,8 @@ export function initAllIn({
         throw new Error('That file isn’t on the family servers.');
       }
       const media = getSession(MEDIA_PARTITION);
-      return new Promise<string>((resolve, reject) => {
+      // One start at a time: 'will-download' doesn't say which request it belongs to.
+      const start = mediaDownloadStart.then(() => new Promise<string>((resolve, reject) => {
         const timer = setTimeout(() => {
           media.removeListener('will-download', onDownload);
           reject(new Error('The download didn’t start. Sign in again in Settings, or try later.'));
@@ -674,7 +679,9 @@ export function initAllIn({
         }
         media.on('will-download', onDownload);
         media.downloadURL(url.toString());
-      });
+      }));
+      mediaDownloadStart = start.catch(() => undefined);
+      return start;
     },
   };
 

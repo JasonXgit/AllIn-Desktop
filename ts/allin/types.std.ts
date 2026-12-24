@@ -191,7 +191,9 @@ export type AllInApi = {
     threadId: string,
     recipients: ReadonlyArray<string>,
     text: string,
-    jpeg: Uint8Array | undefined
+    jpeg: Uint8Array | undefined,
+    /** The same for every try of one text, so Google can tell a retry from a new text. */
+    transactionId: number
   ): Promise<GoogleVoiceSendResult>;
   /** Starts a new conversation with [recipients] (E.164 numbers); returns its thread ID when Google gives one. */
   gvSendNew(

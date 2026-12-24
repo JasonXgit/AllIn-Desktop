@@ -30,6 +30,8 @@ const LIVE_CHECK_MS = 5 * 60 * 1000;
 const FALLBACK_CHECK_MS = 60 * 1000;
 const RESUBSCRIBE_MS = 60 * 60 * 1000;
 const MAX_BACKOFF_MS = 10 * 60 * 1000;
+/** Least time between two checks, however many events come in. */
+const MIN_CHECK_GAP_MS = 1000;
 
 type Callbacks = {
   onChanged: () => void;
@@ -42,6 +44,10 @@ let generation = 0;
 let live = false;
 let status = 'Not running';
 let wakeCheck: (() => void) | undefined;
+/** A check was asked for since the last one started; it may have missed what the request was about. */
+let checkRequested = false;
+/** Ends the wait before the next try of the realtime channel. */
+let wakeRealtime: (() => void) | undefined;
 let lastFingerprint = '';
 let openThreadId: string | undefined;
 /** Names the window knows from Signal contacts, by phone number; used for notification titles. */
@@ -66,12 +72,23 @@ export function setKnownNames(names: Record<string, string>): void {
 
 /** Asks for a check of the thread list soon, e.g. after a send or a realtime event. */
 export function requestCheck(): void {
+  checkRequested = true;
   wakeCheck?.();
 }
 
 const delay = (ms: number) =>
   new Promise<void>(resolve => {
     setTimeout(resolve, ms);
+  });
+
+/** Like delay(), but updateMonitor() can end it early. */
+const realtimeDelay = (ms: number) =>
+  new Promise<void>(resolve => {
+    const timer = setTimeout(resolve, ms);
+    wakeRealtime = () => {
+      clearTimeout(timer);
+      resolve();
+    };
   });
 
 /** Starts or stops watching to match the sign-in state. Safe to call any time. */
@@ -87,22 +104,42 @@ export async function updateMonitor(cb?: Callbacks): Promise<void> {
     generation += 1;
     void checkLoop(generation);
     void realtimeLoop(generation);
-  } else if (!signedIn && running) {
+  } else if (signedIn) {
+    // Signed in again while already running (Google had ended the session): try right away.
+    wakeRealtime?.();
+    requestCheck();
+  } else if (running) {
     log.info('Stopping');
     running = false;
     generation += 1;
     live = false;
     status = 'Not running';
     wakeCheck?.();
+    wakeRealtime?.();
   }
 }
 
 async function checkLoop(gen: number): Promise<void> {
   while (gen === generation) {
+    checkRequested = false;
     try {
-      onThreads(await listThreads());
+      // eslint-disable-next-line no-await-in-loop
+      const threads = await listThreads();
+      if (gen !== generation) {
+        return;
+      }
+      onThreads(threads);
     } catch (error) {
       log.warn('Check failed', error);
+    }
+    // eslint-disable-next-line no-await-in-loop
+    await delay(MIN_CHECK_GAP_MS);
+    if (gen !== generation) {
+      return;
+    }
+    if (checkRequested) {
+      // Something changed while the list was being downloaded, so it may not be in it.
+      continue;
     }
     // eslint-disable-next-line no-await-in-loop
     await new Promise<void>(resolve => {
@@ -145,6 +182,9 @@ async function realtimeLoop(gen: number): Promise<void> {
             }
           }
         });
+        if (gen !== generation) {
+          return;
+        }
         if (!live) {
           log.info('Realtime channel connected');
         }
@@ -153,18 +193,21 @@ async function realtimeLoop(gen: number): Promise<void> {
         status = 'Live: new texts arrive right away';
       }
     } catch (error) {
+      if (gen !== generation) {
+        return;
+      }
       live = false;
       if (error instanceof GoogleVoiceNotSignedInError) {
         log.warn('Signed out');
         status = 'Signed out by Google. Sign in again.';
         // eslint-disable-next-line no-await-in-loop
-        await delay(MAX_BACKOFF_MS);
+        await realtimeDelay(MAX_BACKOFF_MS);
       } else {
         failures += 1;
         log.warn(`Realtime channel failed (${failures} in a row)`, error);
         status = 'Live updates unavailable, checking every minute';
         // eslint-disable-next-line no-await-in-loop
-        await delay(Math.min(failures * 15_000, MAX_BACKOFF_MS));
+        await realtimeDelay(Math.min(failures * 15_000, MAX_BACKOFF_MS));
       }
     }
   }

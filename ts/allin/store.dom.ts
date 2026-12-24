@@ -28,6 +28,7 @@ export type AllInPane =
 /** A Google Voice text being sent (kept here, not in the pane, so it survives switching conversations). */
 export type OutboxItem = Readonly<{
   localId: string;
+  transactionId: number;
   threadId: string;
   recipients: ReadonlyArray<string>;
   text: string;
@@ -230,7 +231,8 @@ async function deliver(item: OutboxItem): Promise<void> {
         item.threadId,
         item.recipients,
         item.text,
-        item.jpeg
+        item.jpeg,
+        item.transactionId
       );
       updateOutboxItem(item.localId, {
         status: 'sent',
@@ -259,6 +261,8 @@ export function sendGoogleVoice(
 ): void {
   const item: OutboxItem = {
     localId: `local-${Date.now()}-${Math.random()}`,
+    // Like the web app's: random, and small enough for a JavaScript number.
+    transactionId: 1 + Math.floor(Math.random() * (2 ** 47 - 1)),
     threadId,
     recipients,
     text,

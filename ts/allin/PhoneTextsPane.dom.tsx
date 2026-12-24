@@ -32,9 +32,9 @@ function PhonePhoto({ attachment }: { attachment: PhoneAttachment }): JSX.Elemen
     if (!url) {
       requestPhonePhoto(attachment);
     }
-    // Ask once per picture.
+    // Ask once per picture, and again if it was let go to save memory.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attachment.mediaId]);
+  }, [attachment.mediaId, url == null]);
   return url ? (
     <img className="AllInBubble__photo" src={url} alt="" />
   ) : (

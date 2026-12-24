@@ -71,6 +71,8 @@ export type PhoneTextsState = Readonly<{
 /** Say hello again this often so the phone keeps sending changes (it stops after 8 hours of silence). */
 const HELLO_INTERVAL_MS = 3 * 60 * 60 * 1000;
 const SEND_TIMEOUT_MS = 90_000;
+/** Pictures kept in memory; more than this are let go when the conversation closes (the phone sends them again). */
+const MAX_KEPT_PHOTOS = 60;
 
 let state: PhoneTextsState = {
   available: false,
@@ -269,6 +271,9 @@ export function markPhoneConversationRead(id: string): void {
 
 export function setOpenPhoneConversation(id: string | undefined): void {
   openConversation = id;
+  if (id == null && Object.keys(state.photos).length > MAX_KEPT_PHOTOS) {
+    setState({ photos: {} });
+  }
 }
 
 export function requestPhonePhoto(attachment: PhoneAttachment): void {
