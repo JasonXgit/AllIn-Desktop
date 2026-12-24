@@ -79,7 +79,11 @@ export function Composer({
   onError,
   placeholder = 'Google Voice message',
 }: {
-  onSend: (text: string, photo: Photo | undefined) => void;
+  /** false = not sent: the text and photo go back into the box. */
+  onSend: (
+    text: string,
+    photo: Photo | undefined
+  ) => void | boolean | Promise<boolean>;
   onError: (message: string) => void;
   placeholder?: string;
 }): JSX.Element {
@@ -103,14 +107,18 @@ export function Composer({
   const imageFrom = (data: DataTransfer | null): File | undefined =>
     Array.from(data?.files ?? []).find(f => f.type.startsWith('image/'));
 
-  const send = () => {
+  const send = async () => {
     const text = draft.trim();
     if (!text && !photo) {
       return;
     }
-    onSend(text, photo);
     setDraft('');
     setPhoto(undefined);
+    if ((await onSend(text, photo)) === false) {
+      // Unless something new was typed or picked meanwhile.
+      setDraft(now => now || text);
+      setPhoto(now => now ?? photo);
+    }
   };
 
   return (
@@ -135,7 +143,10 @@ export function Composer({
           <button
             type="button"
             aria-label="Remove photo"
-            onClick={() => setPhoto(undefined)}
+            onClick={() => {
+              URL.revokeObjectURL(photo.url);
+              setPhoto(undefined);
+            }}
           >
             ×
           </button>
@@ -179,7 +190,7 @@ export function Composer({
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              send();
+              void send();
             }
           }}
         />
@@ -188,7 +199,7 @@ export function Composer({
           className="AllInComposer__send"
           aria-label="Send"
           disabled={!draft.trim() && !photo}
-          onClick={send}
+          onClick={() => void send()}
         />
       </div>
     </div>
@@ -422,7 +433,10 @@ export function NewGoogleVoicePane(): JSX.Element {
           }
           if (!numbers.length) {
             setStatus('Add who to text first.');
-            return;
+            return false;
+          }
+          if (sending) {
+            return false;
           }
           setSending(true);
           setStatus(undefined);
@@ -438,8 +452,10 @@ export function NewGoogleVoicePane(): JSX.Element {
             } else {
               setStatus('Sent.');
             }
+            return true;
           } catch {
             setStatus('Not sent. Check the number and try again.');
+            return false;
           } finally {
             setSending(false);
           }
@@ -468,6 +484,7 @@ function Bubble({ message }: { message: GoogleVoiceMessage }): JSX.Element {
 }
 
 const photoCache = new Map<string, string>();
+const MAX_KEPT_PHOTOS = 60;
 
 function AttachmentPhoto({ attachmentId }: { attachmentId: string }): JSX.Element {
   const [url, setUrl] = useState(photoCache.get(attachmentId));
@@ -477,6 +494,10 @@ function AttachmentPhoto({ attachmentId }: { attachmentId: string }): JSX.Elemen
     }
     void window.AllIn.api.gvAttachment(attachmentId).then(dataUrl => {
       if (dataUrl) {
+        const oldest = photoCache.keys().next().value;
+        if (oldest !== undefined && photoCache.size >= MAX_KEPT_PHOTOS) {
+          photoCache.delete(oldest);
+        }
         photoCache.set(attachmentId, dataUrl);
         setUrl(dataUrl);
       }

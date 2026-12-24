@@ -180,6 +180,7 @@ export function MediaPane(): JSX.Element {
   const [requests, setRequests] = useState<ReadonlyArray<RequestEntry> | undefined>();
   const [openRequest, setOpenRequest] = useState<RequestEntry | undefined>();
   const [files, setFiles] = useState<ReadonlyArray<RequestFile> | undefined>();
+  const openRequestKey = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     api()
@@ -262,12 +263,17 @@ export function MediaPane(): JSX.Element {
 
   /** Replaces [item] in the open detail and in the results it came from. */
   const replace = (item: MediaItem) => {
-    setSelected(item);
-    update(item.section, {
-      results: sections[item.section].results?.map(r =>
-        r.key === item.key ? item : r
-      ),
-    });
+    // The answer can come after going back or opening another one.
+    setSelected(prev => (prev?.key === item.key ? item : prev));
+    setSections(prev => ({
+      ...prev,
+      [item.section]: {
+        ...prev[item.section],
+        results: prev[item.section].results?.map(r =>
+          r.key === item.key ? item : r
+        ),
+      },
+    }));
   };
 
   const open = async (item: MediaItem) => {
@@ -350,14 +356,23 @@ export function MediaPane(): JSX.Element {
   };
 
   const openRequestEntry = async (entry: RequestEntry) => {
+    openRequestKey.current = entry.key;
     setOpenRequest(entry);
     setFiles(undefined);
     setError(undefined);
+    let found: ReadonlyArray<RequestFile> = [];
+    let problem: string | undefined;
     try {
-      setFiles(await api().mediaFiles(entry));
+      found = await api().mediaFiles(entry);
     } catch (e) {
-      setError(message(e));
-      setFiles([]);
+      problem = message(e);
+    }
+    // Another one may have been opened meanwhile.
+    if (openRequestKey.current === entry.key) {
+      setFiles(found);
+      if (problem) {
+        setError(problem);
+      }
     }
   };
 
@@ -400,6 +415,7 @@ export function MediaPane(): JSX.Element {
                 onClick={() => {
                   setError(undefined);
                   if (openRequest) {
+                    openRequestKey.current = undefined;
                     setOpenRequest(undefined);
                     setFiles(undefined);
                   } else {

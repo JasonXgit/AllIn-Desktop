@@ -454,7 +454,7 @@ function tagTarget(
     album: [
       '/artist',
       'artistIds',
-      num(raw.artistId) ?? libraryId(obj(raw.artist) ?? {}),
+      num(raw.artistId) || libraryId(obj(raw.artist) ?? {}),
     ] as const,
   }[current.type];
   return id ? { path, idsField, id } : undefined;
@@ -568,7 +568,7 @@ async function tagRequester(
       [path, idsField, id] = [
         '/artist/editor',
         'artistIds',
-        num(raw.artistId) ?? libraryId(obj(raw.artist) ?? {}),
+        num(raw.artistId) || libraryId(obj(raw.artist) ?? {}),
       ];
       break;
     default:

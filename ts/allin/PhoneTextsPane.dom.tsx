@@ -239,9 +239,11 @@ export function NewPhoneTextPane(): JSX.Element {
         placeholder={number ? 'Text message' : 'Enter a phone number first'}
         onError={() => undefined}
         onSend={(text, photo) => {
-          if (number) {
-            setLocalId(sendPhoneText(undefined, [number], text, photo));
+          if (!number) {
+            return false;
           }
+          setLocalId(sendPhoneText(undefined, [number], text, photo));
+          return true;
         }}
       />
     </div>
