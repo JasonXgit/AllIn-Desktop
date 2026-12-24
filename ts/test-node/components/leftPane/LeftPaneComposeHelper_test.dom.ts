@@ -43,7 +43,7 @@ describe('LeftPaneComposeHelper', () => {
   });
 
   describe('getRowCount', () => {
-    it('returns 3 (for the "new group", etc) if not searching and there are no contacts', () => {
+    it('returns 5 (for the "new group", etc) if not searching and there are no contacts', () => {
       assert.strictEqual(
         new LeftPaneComposeHelper({
           composeContacts: [],
@@ -53,11 +53,11 @@ describe('LeftPaneComposeHelper', () => {
           username: undefined,
           uuidFetchState: {},
         }).getRowCount(),
-        3
+        5
       );
     });
 
-    it('returns the number of contacts + 4 (for the "new group"+etc and header) if not searching', () => {
+    it('returns the number of contacts + 6 (for the "new group"+etc and header) if not searching', () => {
       assert.strictEqual(
         new LeftPaneComposeHelper({
           composeContacts: [getDefaultConversation(), getDefaultConversation()],
@@ -67,11 +67,11 @@ describe('LeftPaneComposeHelper', () => {
           uuidFetchState: {},
           username: undefined,
         }).getRowCount(),
-        6
+        8
       );
     });
 
-    it('returns the number of contacts + number of groups + 5 (for the "new group"+etc and the headers) if not searching', () => {
+    it('returns the number of contacts + number of groups + 7 (for the "new group"+etc and the headers) if not searching', () => {
       assert.strictEqual(
         new LeftPaneComposeHelper({
           composeContacts: [getDefaultConversation(), getDefaultConversation()],
@@ -81,7 +81,7 @@ describe('LeftPaneComposeHelper', () => {
           uuidFetchState: {},
           username: undefined,
         }).getRowCount(),
-        9
+        11
       );
     });
 
@@ -229,15 +229,21 @@ describe('LeftPaneComposeHelper', () => {
       });
 
       assert.deepEqual(helper.getRow(0), {
-        type: RowType.CreateNewGroup,
+        type: RowType.AllInNewGoogleVoice,
       });
       assert.deepEqual(helper.getRow(1), {
-        type: RowType.FindByUsername,
+        type: RowType.AllInNewPhoneText,
       });
       assert.deepEqual(helper.getRow(2), {
+        type: RowType.CreateNewGroup,
+      });
+      assert.deepEqual(helper.getRow(3), {
+        type: RowType.FindByUsername,
+      });
+      assert.deepEqual(helper.getRow(4), {
         type: RowType.FindByPhoneNumber,
       });
-      assert.isUndefined(helper.getRow(3));
+      assert.isUndefined(helper.getRow(5));
     });
 
     it('returns a "new group"+etc, a header, and contacts if not searching', () => {
@@ -255,21 +261,27 @@ describe('LeftPaneComposeHelper', () => {
       });
 
       assert.deepEqual(helper.getRow(0), {
-        type: RowType.CreateNewGroup,
+        type: RowType.AllInNewGoogleVoice,
       });
       assert.deepEqual(helper.getRow(1), {
-        type: RowType.FindByUsername,
+        type: RowType.AllInNewPhoneText,
       });
       assert.deepEqual(helper.getRow(2), {
+        type: RowType.CreateNewGroup,
+      });
+      assert.deepEqual(helper.getRow(3), {
+        type: RowType.FindByUsername,
+      });
+      assert.deepEqual(helper.getRow(4), {
         type: RowType.FindByPhoneNumber,
       });
-      assert.deepEqual(_testHeaderText(helper.getRow(3)), 'icu:contactsHeader');
-      assert.deepEqual(helper.getRow(4), {
+      assert.deepEqual(_testHeaderText(helper.getRow(5)), 'icu:contactsHeader');
+      assert.deepEqual(helper.getRow(6), {
         type: RowType.Contact,
         contact: composeContacts[0],
         hasContextMenu: true,
       });
-      assert.deepEqual(helper.getRow(5), {
+      assert.deepEqual(helper.getRow(7), {
         type: RowType.Contact,
         contact: composeContacts[1],
         hasContextMenu: true,
@@ -295,31 +307,37 @@ describe('LeftPaneComposeHelper', () => {
       });
 
       assert.deepEqual(helper.getRow(0), {
-        type: RowType.CreateNewGroup,
+        type: RowType.AllInNewGoogleVoice,
       });
       assert.deepEqual(helper.getRow(1), {
-        type: RowType.FindByUsername,
+        type: RowType.AllInNewPhoneText,
       });
       assert.deepEqual(helper.getRow(2), {
+        type: RowType.CreateNewGroup,
+      });
+      assert.deepEqual(helper.getRow(3), {
+        type: RowType.FindByUsername,
+      });
+      assert.deepEqual(helper.getRow(4), {
         type: RowType.FindByPhoneNumber,
       });
-      assert.deepEqual(_testHeaderText(helper.getRow(3)), 'icu:contactsHeader');
-      assert.deepEqual(helper.getRow(4), {
+      assert.deepEqual(_testHeaderText(helper.getRow(5)), 'icu:contactsHeader');
+      assert.deepEqual(helper.getRow(6), {
         type: RowType.Contact,
         contact: composeContacts[0],
         hasContextMenu: true,
       });
-      assert.deepEqual(helper.getRow(5), {
+      assert.deepEqual(helper.getRow(7), {
         type: RowType.Contact,
         contact: composeContacts[1],
         hasContextMenu: true,
       });
-      assert.deepEqual(_testHeaderText(helper.getRow(6)), 'icu:groupsHeader');
-      assert.deepEqual(helper.getRow(7), {
+      assert.deepEqual(_testHeaderText(helper.getRow(8)), 'icu:groupsHeader');
+      assert.deepEqual(helper.getRow(9), {
         type: RowType.SelectSingleGroup,
         group: composeGroups[0],
       });
-      assert.deepEqual(helper.getRow(8), {
+      assert.deepEqual(helper.getRow(10), {
         type: RowType.SelectSingleGroup,
         group: composeGroups[1],
       });

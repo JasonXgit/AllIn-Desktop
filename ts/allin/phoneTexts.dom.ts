@@ -53,6 +53,8 @@ export type PhonePending = Readonly<{
   jpeg: Uint8Array<ArrayBuffer> | undefined;
   timestamp: number;
   status: 'sending' | 'sent' | 'failed';
+  /** Texts on the phone that are not this one: there before it, or standing for the same text sent earlier. */
+  others: ReadonlySet<string>;
 }>;
 
 export type PhoneTextsState = Readonly<{
@@ -181,9 +183,9 @@ function onRelay(bytes: Uint8Array): void {
       const text = message.message as PhoneText;
       const existing = state.messages[text.conversationId];
       if (existing) {
-        const merged = [...existing.filter(m => m.id !== text.id), text].sort(
-          (a, b) => a.ts - b.ts
-        );
+        const merged = [...existing.filter(m => m.id !== text.id), text]
+          .sort((a, b) => a.ts - b.ts)
+          .slice(-200);
         setState({
           messages: { ...state.messages, [text.conversationId]: merged },
           pending: dropDelivered(text.conversationId, merged),
@@ -243,16 +245,29 @@ function dropDelivered(
   conversationId: string,
   texts: ReadonlyArray<PhoneText>
 ): ReadonlyArray<PhonePending> {
-  return state.pending.filter(
-    p =>
-      !(
-        p.conversationId === conversationId &&
-        p.status !== 'failed' &&
-        texts.some(
-          t => t.out && t.text === p.text && t.ts >= p.timestamp - 120_000
-        )
-      )
-  );
+  // Each text on the phone stands for one we sent, so the same words sent twice keep showing the second one until it is
+  // there too, or failed.
+  const taken = new Set<string>();
+  const kept = state.pending.filter(p => {
+    if (p.conversationId !== conversationId || p.status === 'failed') {
+      return true;
+    }
+    const match = texts.find(
+      t =>
+        t.out &&
+        t.text === p.text &&
+        t.ts >= p.timestamp - 120_000 &&
+        !p.others.has(t.id) &&
+        !taken.has(t.id)
+    );
+    if (match) {
+      taken.add(match.id);
+    }
+    return !match;
+  });
+  return taken.size
+    ? kept.map(p => ({ ...p, others: new Set([...p.others, ...taken]) }))
+    : kept;
 }
 
 export function loadPhoneConversation(id: string): void {
@@ -322,6 +337,11 @@ export function sendPhoneText(
     jpeg: photo?.jpeg,
     timestamp: Date.now(),
     status: 'sending',
+    others: new Set(
+      (conversationId ? (state.messages[conversationId] ?? []) : [])
+        .filter(t => t.out)
+        .map(t => t.id)
+    ),
   };
   setState({ pending: [...state.pending, item] });
   deliver(item);
