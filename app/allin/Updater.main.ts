@@ -98,6 +98,21 @@ async function downloadInstaller(
   return installer;
 }
 
+/** Starts [file] on its own, so it goes on after AllIn closes. Rejects when Windows can't start it. */
+export function startInstaller(
+  file: string,
+  args: ReadonlyArray<string>
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args, { detached: true, stdio: 'ignore' });
+    child.once('error', reject);
+    child.once('spawn', () => {
+      child.unref();
+      resolve();
+    });
+  });
+}
+
 async function check(getMainWindow: () => BrowserWindow | undefined) {
   const installed = currentBuild();
   if (busy || installed === 0 || !app.isPackaged) {
@@ -154,10 +169,17 @@ async function check(getMainWindow: () => BrowserWindow | undefined) {
 
     log.info(`Installing build ${latest}`);
     // NSIS: /S installs silently over the current copy; --force-run starts AllIn again afterwards.
-    spawn(installer, ['/S', '--force-run'], {
-      detached: true,
-      stdio: 'ignore',
-    }).unref();
+    try {
+      await startInstaller(installer, ['/S', '--force-run']);
+    } catch (error) {
+      // Deleted by a cleanup while the question was waiting, or blocked by a virus scanner: stay open and say so.
+      log.error('Could not start the installer', error);
+      dialog.showErrorBox(
+        'Ohana Messenger update',
+        'The update could not be started. Ohana Messenger tries again in a few hours.'
+      );
+      return;
+    }
     app.quit();
   } catch (error) {
     log.warn('Update check failed', error);
