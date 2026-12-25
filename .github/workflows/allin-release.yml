@@ -59,5 +59,8 @@ jobs:
           version="$(node -p "require('./package.json').version")"
           tag="v$version-allin.${{ github.run_number }}"
           installer="$(ls release/*.exe | head -n 1)"
-          gh release create "$tag" "$installer" --target "$GITHUB_SHA" --title "Ohana Messenger Desktop $version (build ${{ github.run_number }})" \
+          # Started by hand from another branch = a trial: a pre-release, which the installed apps don't offer. When it's good,
+          # untick "pre-release" on GitHub and everyone gets it.
+          trial=""; [ "$GITHUB_REF" = refs/heads/allin ] || trial=--prerelease
+          gh release create "$tag" "$installer" $trial --target "$GITHUB_SHA" --title "Ohana Messenger Desktop $version (build ${{ github.run_number }})" \
             --notes "Windows installer for Ohana Messenger Desktop, based on Signal Desktop $version. Unsigned: if SmartScreen warns, choose More info > Run anyway."
