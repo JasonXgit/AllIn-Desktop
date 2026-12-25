@@ -32,6 +32,8 @@ const RESUBSCRIBE_MS = 60 * 60 * 1000;
 const MAX_BACKOFF_MS = 10 * 60 * 1000;
 /** Least time between two checks, however many events come in. */
 const MIN_CHECK_GAP_MS = 1000;
+/** A realtime poll that ends sooner than this was cut off. */
+const MIN_POLL_MS = 2000;
 
 type Callbacks = {
   onChanged: () => void;
@@ -171,6 +173,7 @@ async function realtimeLoop(gen: number): Promise<void> {
         !reconnect &&
         Date.now() - subscribedAt < RESUBSCRIBE_MS
       ) {
+        const pollStartedAt = Date.now();
         // eslint-disable-next-line no-await-in-loop
         await pollRealtimeChannel(gSessionId, channelId, ackId, chunk => {
           for (const event of parseChunk(chunk)) {
@@ -191,6 +194,11 @@ async function realtimeLoop(gen: number): Promise<void> {
         live = true;
         failures = 0;
         status = 'Live: new texts arrive right away';
+        if (Date.now() - pollStartedAt < MIN_POLL_MS) {
+          // Normally a poll stays open for minutes. Don't hammer Google when it keeps hanging up at once.
+          // eslint-disable-next-line no-await-in-loop
+          await realtimeDelay(MIN_POLL_MS);
+        }
       }
     } catch (error) {
       if (gen !== generation) {

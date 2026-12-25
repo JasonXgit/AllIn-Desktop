@@ -70,7 +70,7 @@ function getWindow(): BrowserWindow {
     callback({ responseHeaders: headers });
   });
 
-  window = new BrowserWindow({
+  const created = new BrowserWindow({
     show: false,
     webPreferences: {
       session: ses,
@@ -79,8 +79,21 @@ function getWindow(): BrowserWindow {
       nodeIntegration: false,
     },
   });
-  window.webContents.setUserAgent(chromeUserAgent());
-  return window;
+  window = created;
+  created.webContents.setUserAgent(chromeUserAgent());
+  // Its script is gone with it: the next text starts over in a new window.
+  created.webContents.on('render-process-gone', () => {
+    waa = undefined;
+    if (window === created) {
+      window = undefined;
+    }
+    setImmediate(() => {
+      if (!created.isDestroyed()) {
+        created.destroy();
+      }
+    });
+  });
+  return created;
 }
 
 async function ensureLoaded(): Promise<{ win: BrowserWindow; waa: Waa }> {

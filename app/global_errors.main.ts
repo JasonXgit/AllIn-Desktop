@@ -1,7 +1,7 @@
 // Copyright 2018 Signal Messenger, LLC
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { app, dialog, clipboard } from 'electron';
+import { app, dialog, clipboard, session } from 'electron';
 import os from 'node:os';
 
 import * as Errors from '../ts/types/errors.std.ts';
@@ -65,10 +65,17 @@ function _getError(reason: unknown): Error {
 }
 
 export const addHandler = (): void => {
-  app.on('render-process-gone', (_event, _webContents, details) => {
+  app.on('render-process-gone', (_event, webContents, details) => {
     const { reason, exitCode } = details;
 
     if (reason === 'clean-exit') {
+      return;
+    }
+
+    // AllIn: the sign-in windows and the hidden Google Voice helper have their own sessions. Losing one of those pages
+    // is no reason to close the whole app; their owners clean up (WebSession, WaaSigner).
+    if (webContents.session !== session.defaultSession) {
+      log.error(`A helper window crashed: ${reason}, exit code ${exitCode}`);
       return;
     }
 

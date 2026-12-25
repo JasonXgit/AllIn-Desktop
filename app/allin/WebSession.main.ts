@@ -17,8 +17,36 @@ const log = createLogger('AllIn/WebSession');
 const SIGN_IN_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0';
 
+/** What a sign-in page never needs. Electron says yes to everything by default. */
+const DENIED_PERMISSIONS: ReadonlySet<string> = new Set([
+  'clipboard-read',
+  'display-capture',
+  'geolocation',
+  'hid',
+  'media',
+  'midi',
+  'midiSysex',
+  'notifications',
+  'openExternal',
+  'pointerLock',
+  'serial',
+  'usb',
+]);
+
+const guarded = new WeakSet<Session>();
+
 export function getSession(partition: string): Session {
-  return session.fromPartition(partition);
+  const ses = session.fromPartition(partition);
+  if (!guarded.has(ses)) {
+    guarded.add(ses);
+    ses.setPermissionRequestHandler((_webContents, permission, callback) =>
+      callback(!DENIED_PERMISSIONS.has(permission))
+    );
+    ses.setPermissionCheckHandler(
+      (_webContents, permission) => !DENIED_PERMISSIONS.has(permission)
+    );
+  }
+  return ses;
 }
 
 /** This Electron's own user agent without the Electron and app markers, i.e. the matching Chrome's. */
@@ -70,6 +98,7 @@ export function signIn({
   isSignedIn: (url: string) => Promise<boolean>;
 }): Promise<boolean> {
   return new Promise(resolve => {
+    getSession(partition); // its permission rules, before the page loads
     const window = new BrowserWindow({
       width: 520,
       height: 760,
@@ -86,8 +115,23 @@ export function signIn({
     window.webContents.setUserAgent(SIGN_IN_USER_AGENT);
     // Links that open new windows (help pages, etc.) stay inside the sign-in window.
     window.webContents.setWindowOpenHandler(({ url }) => {
-      void window.loadURL(url);
+      if (url.startsWith('https://')) {
+        load(url);
+      }
       return { action: 'deny' };
+    });
+    // Offline, or a redirect that takes over: the window shows which.
+    const load = (url: string) => {
+      window.loadURL(url).catch(error => {
+        log.warn(`${title}: page did not load`, error);
+      });
+    };
+    window.webContents.on('render-process-gone', () => {
+      setImmediate(() => {
+        if (!window.isDestroyed()) {
+          window.destroy();
+        }
+      });
     });
 
     let done = false;
@@ -117,6 +161,6 @@ export function signIn({
       }
     });
 
-    void window.loadURL(startUrl);
+    load(startUrl);
   });
 }

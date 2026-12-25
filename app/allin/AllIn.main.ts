@@ -4,7 +4,6 @@
 // AllIn: main-process side of AllIn's extra tabs (Google Voice, Fantasy Football). Registers one ipcMain handler
 // per AllInApi method (channel `allin:<name>`) and forwards events to the window on `allin:event`.
 
-import { join } from 'node:path';
 import { app, ipcMain, safeStorage, shell } from 'electron';
 import type {
   BrowserWindow,
@@ -72,6 +71,7 @@ import {
   requestBook,
   searchBooks,
 } from './BooksApi.main.ts';
+import { freePath, isFamilyFile, releasePath, safeFileName } from './downloads.main.ts';
 import { sign, warmUp } from './WaaSigner.main.ts';
 import { startUpdater } from './Updater.main.ts';
 import { getSettings, updateSettings } from './settings.main.ts';
@@ -216,19 +216,8 @@ function requireMediaAllowed(): void {
   }
 }
 
-/** Only the family's own file hosts are downloaded from. */
-const DOWNLOAD_HOSTS = new Set(['files.jason.ky', 'books2.jason.ky']);
-
 let mediaDownloadStart: Promise<unknown> = Promise.resolve();
 
-function safeFileName(name: string): string {
-  return (
-    name
-      .slice(name.lastIndexOf('/') + 1)
-      .replace(/[\\/:*?"<>|]/g, '_')
-      .trim() || 'download'
-  );
-}
 
 function saveMediaKey(section: MediaSection, apiKey: string | undefined): void {
   const keys = { ...getSettings().mediaKeys };
@@ -647,7 +636,7 @@ export function initAllIn({
     async mediaDownload(file) {
       requireMediaAllowed();
       const url = new URL(String(file?.url));
-      if (url.protocol !== 'https:' || !DOWNLOAD_HOSTS.has(url.host)) {
+      if (!isFamilyFile(url.toString())) {
         throw new Error('That file isn’t on the family servers.');
       }
       const media = getSession(MEDIA_PARTITION);
@@ -658,17 +647,27 @@ export function initAllIn({
           reject(new Error('The download didn’t start. Sign in again in Settings, or try later.'));
         }, 30_000);
         function onDownload(
-          _event: ElectronEvent,
+          event: ElectronEvent,
           item: DownloadItem
         ): void {
           clearTimeout(timer);
           media.removeListener('will-download', onDownload);
-          const target = join(
+          if (
+            !isFamilyFile(item.getURL()) ||
+            item.getMimeType() === 'text/html'
+          ) {
+            // Sent on to the sign-in page: that page would be saved as if it were the file.
+            event.preventDefault();
+            reject(new Error('Your Media sign-in ran out. Sign in again in Settings.'));
+            return;
+          }
+          const target = freePath(
             app.getPath('downloads'),
             safeFileName(file.fromBooks ? file.name : item.getFilename() || file.name)
           );
           item.setSavePath(target);
           item.once('done', (_e, state) => {
+            releasePath(target);
             if (state === 'completed') {
               shell.showItemInFolder(target);
             } else {
@@ -691,7 +690,9 @@ export function initAllIn({
     );
   }
 
-  void updateMonitor(monitorCallbacks);
+  updateMonitor(monitorCallbacks).catch(error =>
+    log.error('Could not start Google Voice', error)
+  );
   startUpdater(getMainWindow);
   log.info('AllIn features ready');
 }
