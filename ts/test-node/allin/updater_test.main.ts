@@ -80,7 +80,7 @@ describe('allin/Updater', () => {
     clock.tick(2 * MINUTE);
     await settle(() => fake.quit.called);
     sinon.assert.calledOnce(fake.quit);
-    assert.match(fake.spawned.join(), /AllIn-update-999999\.exe$/);
+    assert.match(fake.spawned.join(), /Ohana-Messenger-update-999999\.exe$/);
     sinon.assert.notCalled(fake.showErrorBox);
   });
 

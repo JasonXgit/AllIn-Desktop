@@ -40,6 +40,7 @@ import { z } from 'zod';
 
 import { packageJson } from '../ts/util/packageJson.main.ts';
 import { initAllIn } from './allin/AllIn.main.ts';
+import { moveAutoLaunch } from './allin/autoLaunch.main.ts';
 import * as GlobalErrors from './global_errors.main.ts';
 import { setup as setupCrashReports } from './crashReports.main.ts';
 import { setup as setupSpellChecker } from './spell_check.main.ts';
@@ -2325,6 +2326,15 @@ app.on('ready', async () => {
         openAtLogin: true,
       });
     }
+  }
+
+  if (OS.isWindows() && app.isPackaged) {
+    const moved = moveAutoLaunch(
+      app,
+      process.execPath,
+      await getDefaultLoginItemSettings()
+    );
+    log.info(`app.ready: open at login moved to the new name: ${moved}`);
   }
 
   const startTime = Date.now();

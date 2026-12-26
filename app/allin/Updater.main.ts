@@ -49,7 +49,7 @@ function buildOf(tag: string | undefined): number {
 type Asset = NonNullable<Release['assets']>[number];
 
 function installerPath(build: number): string {
-  return join(tmpdir(), `AllIn-update-${build}.exe`);
+  return join(tmpdir(), `Ohana-Messenger-update-${build}.exe`);
 }
 
 /** Removes downloaded installers; each is a few hundred MB. */
@@ -58,7 +58,7 @@ async function deleteInstallers(): Promise<void> {
     const names = await readdir(tmpdir());
     await Promise.all(
       names
-        .filter(name => /^AllIn-update-\d+\.exe$/.test(name))
+        .filter(name => /^(?:AllIn|Ohana-Messenger)-update-\d+\.exe$/.test(name))
         .map(name =>
           rm(join(tmpdir(), name), { force: true }).catch(error =>
             log.warn(`Could not delete ${name}`, error)

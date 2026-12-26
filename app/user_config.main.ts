@@ -9,6 +9,7 @@ import { start } from './base_config.node.ts';
 import config from './config.main.ts';
 import * as Errors from '../ts/types/errors.std.ts';
 import OS from '../ts/util/os/osMain.node.ts';
+import { getDataFolder } from './allin/dataFolder.main.ts';
 
 let userData: string | undefined;
 // Use separate data directory for benchmarks & development
@@ -35,9 +36,8 @@ if (process.env.SIGNAL_TEST_INFRA_TEST) {
 } else if (OS.isAppImage()) {
   userData = join(app.getPath('appData'), `${app.getName()} AppImage`);
 } else {
-  // AllIn: the app is now shown as "Ohana Messenger", but its data stays in the folder named after the old
-  // product name, so installed copies keep their link and chats.
-  userData = join(app.getPath('appData'), 'AllIn');
+  // AllIn: "Ohana Messenger"; data of older versions is moved there from the "AllIn" folder.
+  userData = getDataFolder(app.getPath('appData'));
 }
 
 if (userData !== undefined) {

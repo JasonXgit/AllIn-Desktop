@@ -39,7 +39,7 @@ if (config === 'linux-x64') {
   platform = 'linux';
   arch = 'arm64';
 } else if (config === 'windows') {
-  fileName = `${NAME}-win-x64-${VERSION}.exe`;
+  fileName = `Ohana-Messenger-Setup-${VERSION}-x64.exe`;
   platform = 'windows';
   arch = 'x64';
 } else if (config === 'macos-arm64') {

@@ -375,7 +375,7 @@
   },
   "build": {
     "appId": "ky.jason.allin.desktop",
-    "executableName": "AllIn",
+    "executableName": "Ohana Messenger",
     "mac": {
       "artifactName": "${name}-mac-${arch}-${version}.${ext}",
       "category": "public.app-category.social-networking",
@@ -471,7 +471,7 @@
           "sha256"
         ]
       },
-      "artifactName": "${name}-win-${arch}-${version}.${ext}",
+      "artifactName": "Ohana-Messenger-Setup-${version}-${arch}.${ext}",
       "icon": "build/icons/win/icon.ico",
       "publish": [
         {
